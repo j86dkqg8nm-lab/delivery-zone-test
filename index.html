@@ -11,6 +11,7 @@
     *{box-sizing:border-box} body{margin:0;background:#101820;color:#f4f6f8;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
     header{padding:16px 18px 12px;background:#17232e;border-bottom:1px solid #293845}
     h1{font-size:19px;margin:0 0 5px} .sub{font-size:12px;color:#aab8c4}
+    .search{display:flex;gap:8px;margin-top:12px}.search input{min-width:0;flex:1;border:1px solid #405363;border-radius:10px;padding:12px;background:#0f1a23;color:#fff;font-size:15px}.search input::placeholder{color:#91a1ad}.search button{padding:0 16px}
     #map{height:62vh;min-height:360px;background:#dce4e8}
     .panel{padding:14px 16px 22px;display:grid;gap:10px}
     .status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
@@ -25,7 +26,7 @@
   </style>
 </head>
 <body>
-<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · данные сохраняются только в этом браузере</div></header>
+<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · данные сохраняются только в этом браузере</div><div class="search"><input id="placeSearch" type="search" placeholder="Найти улицу, адрес или место…" autocomplete="off"><button id="searchBtn">Найти</button></div></header>
 <div id="map" aria-label="Карта для построения зоны доставки"></div>
 <section class="panel">
   <div id="status" class="status">Загружаем карту… Если карта не появилась, проверьте подключение к интернету и обновите страницу.</div>
@@ -35,7 +36,7 @@
     <button id="save" class="secondary">Сохранить зону</button>
     <button id="clear" class="danger">Удалить зону</button>
   </div>
-  <div class="hint">Нажмите «Нарисовать зону» и поставьте точки по границе территории, затем завершите контур. Для проверки нажмите «Проверить точку» и коснитесь карты. Можно перемещать карту двумя пальцами и редактировать вершины инструментами на карте.</div>
+  <div class="hint">Введите улицу, адрес или название места в поиске и нажмите «Найти» — карта переместится к результату. Нажмите «Нарисовать зону» и поставьте точки по границе территории, затем завершите контур. Для проверки нажмите «Проверить точку» и коснитесь карты. Можно перемещать карту двумя пальцами и редактировать вершины инструментами на карте.</div>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
@@ -57,6 +58,27 @@
  map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);setStatus('Зона создана. Нажмите «Сохранить зону», чтобы оставить её в этом браузере.');});
  map.on(L.Draw.Event.EDITED,()=>setStatus('Границы изменены. Не забудьте сохранить зону.'));
  map.on(L.Draw.Event.DELETED,()=>setStatus('Зона удалена с карты. Нажмите «Сохранить зону», чтобы удалить и сохранённую копию.'));
+ const searchInput=document.getElementById('placeSearch');
+ async function searchPlace(){
+   const q=searchInput.value.trim();
+   if(!q){setStatus('Введите адрес или название места для поиска.');return;}
+   const btn=document.getElementById('searchBtn');btn.disabled=true;btn.textContent='…';
+   setStatus('Ищем место…');
+   try{
+     const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ru&q='+encodeURIComponent(q);
+     const response=await fetch(url,{headers:{'Accept':'application/json'}});
+     if(!response.ok)throw new Error('search failed');
+     const results=await response.json();
+     if(!results.length){setStatus('Ничего не найдено. Попробуйте уточнить запрос или добавить город.');return;}
+     const place=results[0],lat=Number(place.lat),lon=Number(place.lon);
+     map.setView([lat,lon],16);
+     L.popup().setLatLng([lat,lon]).setContent('<b>Результат поиска</b><br>'+String(place.display_name).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))).openOn(map);
+     setStatus('Нашли: '+place.display_name);
+   }catch(e){setStatus('Поиск не удался. Проверьте интернет и попробуйте ещё раз.');}
+   finally{btn.disabled=false;btn.textContent='Найти';}
+ }
+ document.getElementById('searchBtn').onclick=searchPlace;
+ searchInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
  document.getElementById('draw').onclick=()=>{checking=false;new L.Draw.Polygon(map,drawControl.options.draw.polygon).enable();setStatus('Поставьте на карте точки по границе зоны. Завершите контур двойным нажатием.');};
  document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
  document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');setStatus('Нет зоны для сохранения.');return;}localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));setStatus('Зона сохранена в памяти этого браузера на этом устройстве.');};
