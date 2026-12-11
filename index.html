@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#101820">
+  <title>Delivery Zone — тест карты</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+  <style>
+    *{box-sizing:border-box} body{margin:0;background:#101820;color:#f4f6f8;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
+    header{padding:16px 18px 12px;background:#17232e;border-bottom:1px solid #293845}
+    h1{font-size:19px;margin:0 0 5px} .sub{font-size:12px;color:#aab8c4}
+    #map{height:62vh;min-height:360px;background:#dce4e8}
+    .panel{padding:14px 16px 22px;display:grid;gap:10px}
+    .status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    button{border:0;border-radius:10px;padding:13px 10px;font-size:14px;font-weight:650;background:#e8eef2;color:#14212b}
+    button.secondary{background:#293b49;color:#f2f6f8} button.danger{background:#553139;color:#fff}
+    button:active{opacity:.75}
+    .hint{font-size:12px;color:#aab8c4;line-height:1.45}
+    .leaflet-container{font:14px -apple-system,BlinkMacSystemFont,sans-serif}
+    .leaflet-control-attribution{font-size:9px}
+    @media(min-width:760px){#map{height:65vh}.panel{max-width:900px;margin:auto}.actions{grid-template-columns:repeat(4,1fr)}}
+  </style>
+</head>
+<body>
+<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · данные сохраняются только в этом браузере</div></header>
+<div id="map" aria-label="Карта для построения зоны доставки"></div>
+<section class="panel">
+  <div id="status" class="status">Загружаем карту… Если карта не появилась, проверьте подключение к интернету и обновите страницу.</div>
+  <div class="actions">
+    <button id="draw">Нарисовать зону</button>
+    <button id="check" class="secondary">Проверить точку</button>
+    <button id="save" class="secondary">Сохранить зону</button>
+    <button id="clear" class="danger">Удалить зону</button>
+  </div>
+  <div class="hint">Нажмите «Нарисовать зону» и поставьте точки по границе территории, затем завершите контур. Для проверки нажмите «Проверить точку» и коснитесь карты. Можно перемещать карту двумя пальцами и редактировать вершины инструментами на карте.</div>
+</section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script>
+(function(){
+ const status=document.getElementById('status');
+ if(!window.L){status.textContent='Не удалось загрузить библиотеку карты. Проверьте интернет или попробуйте открыть страницу в Safari.';return;}
+ const map=L.map('map',{zoomControl:true}).setView([59.9386,30.3141],11);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+ const drawn=new L.FeatureGroup().addTo(map);
+ let checking=false, checkMarker=null;
+ const saved=localStorage.getItem('delivery-zone-test-geojson');
+ function setStatus(s){status.textContent=s;}
+ function restore(data){drawn.clearLayers();L.geoJSON(data,{style:{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22}}).eachLayer(l=>drawn.addLayer(l));}
+ if(saved){try{restore(JSON.parse(saved));setStatus('Сохранённая зона загружена. Можно редактировать её или проверить точку.');}catch(e){setStatus('Карта готова. Не удалось прочитать старое сохранение.');}}
+ else setStatus('Карта готова. Нарисуйте полигон зоны доставки.');
+ const drawControl=new L.Control.Draw({position:'topright',draw:{polyline:false,rectangle:false,circle:false,circlemarker:false,marker:false,polygon:{allowIntersection:false,showArea:true,shapeOptions:{color:'#168b63',fillColor:'#20b981',fillOpacity:.22}}},edit:{featureGroup:drawn,edit:true,remove:true}});
+ map.addControl(drawControl);
+ map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);setStatus('Зона создана. Нажмите «Сохранить зону», чтобы оставить её в этом браузере.');});
+ map.on(L.Draw.Event.EDITED,()=>setStatus('Границы изменены. Не забудьте сохранить зону.'));
+ map.on(L.Draw.Event.DELETED,()=>setStatus('Зона удалена с карты. Нажмите «Сохранить зону», чтобы удалить и сохранённую копию.'));
+ document.getElementById('draw').onclick=()=>{checking=false;new L.Draw.Polygon(map,drawControl.options.draw.polygon).enable();setStatus('Поставьте на карте точки по границе зоны. Завершите контур двойным нажатием.');};
+ document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
+ document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');setStatus('Нет зоны для сохранения.');return;}localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));setStatus('Зона сохранена в памяти этого браузера на этом устройстве.');};
+ document.getElementById('clear').onclick=()=>{drawn.clearLayers();localStorage.removeItem('delivery-zone-test-geojson');if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
+ function inside(point,poly){let x=point.lng,y=point.lat,inside=false;const rings=poly.getLatLngs();const ring=Array.isArray(rings[0])?rings[0]:rings;for(let i=0,j=ring.length-1;i<ring.length;j=i++){let xi=ring[i].lng,yi=ring[i].lat,xj=ring[j].lng,yj=ring[j].lat;let intersect=((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);if(intersect)inside=!inside;}return inside;}
+ map.on('click',e=>{if(!checking)return;checking=false;if(checkMarker)map.removeLayer(checkMarker);let found=false;drawn.eachLayer(layer=>{if(layer instanceof L.Polygon&&inside(e.latlng,layer))found=true;});checkMarker=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:2,fillColor:found?'#16a36a':'#d94b4b',fillOpacity:1}).addTo(map);setStatus(found?'Точка ВНУТРИ зоны доставки.':'Точка ВНЕ зоны доставки.');});
+})();
+</script>
+</body>
+</html>
