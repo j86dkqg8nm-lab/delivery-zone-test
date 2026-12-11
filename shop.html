@@ -18,7 +18,7 @@
 <div class="field"><label for="intercom">Домофон</label><input id="intercom" placeholder="Необязательно"></div>
 <div class="field"><label for="comment">Комментарий курьеру</label><textarea id="comment" placeholder="Например, как найти вход"></textarea></div>
 <div class="field"><label for="customer">Имя (тестовое)</label><input id="customer" value="Тестовый покупатель" maxlength="80"></div>
-<div class="muted">Город изменить нельзя. Используй тестовый адрес, не вводи реальные личные данные. Для проверки зоны сервер проверяет выбранную улицу и дом.</div>
+<div class="muted">Город изменить нельзя. Используй тестовый адрес, не вводи реальные личные данные. Подсказки улиц и домов работают через Photon на данных OpenStreetMap. Для проверки зоны сервер принимает только точное совпадение улицы и номера здания; ближайшие кафе и организации не подставляются.</div>
 <button id="submit">Оформить тестовый заказ</button><div id="result" class="status">Проверяем подключение к серверу…</div></section>
 <section class="card"><div class="item"><h2>3. Журнал тестовых заказов</h2><button id="refresh" type="button" style="padding:9px 12px">Обновить</button></div><div id="orders" class="muted">Загрузка…</div></section>
 </main>
