@@ -22,7 +22,7 @@
 <section class="card"><div class="item"><h2>3. Журнал тестовых заказов</h2><button id="refresh" type="button" style="padding:9px 12px">Обновить</button></div><div id="orders" class="muted">Загрузка…</div></section>
 </main>
 <script>
-(()=>{const API="https://delivery-zone-test-api.j86dkqg8nm.workers.dev";let qty=1,streetSelected="",streetTimer,houseTimer;const $=id=>document.getElementById(id);
+(()=>{const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev";let qty=1,streetSelected="",streetTimer,houseTimer;const $=id=>document.getElementById(id);
 function render(){$('qty').textContent=qty;$('total').textContent=qty*250}
 $('minus').onclick=()=>{qty=Math.max(1,qty-1);render()};$('plus').onclick=()=>{qty=Math.min(20,qty+1);render()};
 function showList(el,items,onPick){el.innerHTML="";if(!items.length){el.style.display="none";return;}items.forEach(item=>{const b=document.createElement("button");b.type="button";b.textContent=item.label;b.onclick=()=>{onPick(item);el.style.display="none";};el.appendChild(b);});el.style.display="block";}
