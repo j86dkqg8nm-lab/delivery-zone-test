@@ -12,7 +12,7 @@
     header{padding:16px 18px 12px;background:#17232e;border-bottom:1px solid #293845}
     h1{font-size:19px;margin:0 0 5px} .sub{font-size:12px;color:#aab8c4}
     .search{display:flex;gap:8px;margin-top:12px}.search input{min-width:0;flex:1;border:1px solid #405363;border-radius:10px;padding:12px;background:#0f1a23;color:#fff;font-size:15px}.search input::placeholder{color:#91a1ad}.search button{padding:0 16px}
-    #map{height:62vh;min-height:360px;background:#dce4e8}
+    #map{height:62vh;min-height:360px;background:#dce4e8} #map.freehand{touch-action:none;cursor:crosshair}
     .panel{padding:14px 16px 22px;display:grid;gap:10px}
     .status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
     .actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
@@ -31,12 +31,12 @@
 <section class="panel">
   <div id="status" class="status">Загружаем карту… Если карта не появилась, проверьте подключение к интернету и обновите страницу.</div>
   <div class="actions">
-    <button id="draw">Нарисовать зону</button>
+    <button id="draw">Обвести зону пальцем</button>
     <button id="check" class="secondary">Проверить точку</button>
     <button id="save" class="secondary">Сохранить зону</button>
     <button id="clear" class="danger">Удалить зону</button>
   </div>
-  <div class="hint">Введите улицу, адрес или название места в поиске и нажмите «Найти» — карта переместится к результату. Нажмите «Нарисовать зону» и поставьте точки по границе территории, затем завершите контур. Для проверки нажмите «Проверить точку» и коснитесь карты. Можно перемещать карту двумя пальцами и редактировать вершины инструментами на карте.</div>
+  <div class="hint">Найдите нужное место через поиск, приблизьте карту, нажмите «Обвести зону пальцем» и проведите пальцем по границе территории одним непрерывным движением. Чтобы двигать карту, сначала выключите режим обводки повторным нажатием кнопки. Для проверки нажмите «Проверить точку» и коснитесь карты.</div>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
@@ -53,7 +53,7 @@
  function restore(data){drawn.clearLayers();L.geoJSON(data,{style:{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22}}).eachLayer(l=>drawn.addLayer(l));}
  if(saved){try{restore(JSON.parse(saved));setStatus('Сохранённая зона загружена. Можно редактировать её или проверить точку.');}catch(e){setStatus('Карта готова. Не удалось прочитать старое сохранение.');}}
  else setStatus('Карта готова. Нарисуйте полигон зоны доставки.');
- const drawControl=new L.Control.Draw({position:'topright',draw:{polyline:false,rectangle:false,circle:false,circlemarker:false,marker:false,polygon:{allowIntersection:false,showArea:true,shapeOptions:{color:'#168b63',fillColor:'#20b981',fillOpacity:.22}}},edit:{featureGroup:drawn,edit:true,remove:true}});
+ const drawControl=new L.Control.Draw({position:'topright',draw:false,edit:{featureGroup:drawn,edit:true,remove:true}});
  map.addControl(drawControl);
  map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);setStatus('Зона создана. Нажмите «Сохранить зону», чтобы оставить её в этом браузере.');});
  map.on(L.Draw.Event.EDITED,()=>setStatus('Границы изменены. Не забудьте сохранить зону.'));
@@ -79,7 +79,51 @@
  }
  document.getElementById('searchBtn').onclick=searchPlace;
  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
- document.getElementById('draw').onclick=()=>{checking=false;new L.Draw.Polygon(map,drawControl.options.draw.polygon).enable();setStatus('Поставьте на карте точки по границе зоны. Завершите контур двойным нажатием.');};
+ let freehand=false, drawing=false, stroke=[], preview=null, activePointer=null;
+ const mapEl=map.getContainer(), drawBtn=document.getElementById('draw');
+ function stopFreehand(){
+   freehand=false;drawing=false;stroke=[];activePointer=null;
+   mapEl.classList.remove('freehand');map.dragging.enable();
+   drawBtn.textContent='Обвести зону пальцем';
+ }
+ drawBtn.onclick=()=>{
+   checking=false;
+   if(freehand){stopFreehand();if(preview){map.removeLayer(preview);preview=null;}setStatus('Режим обводки выключен. Теперь карту можно перемещать.');return;}
+   freehand=true;map.dragging.disable();mapEl.classList.add('freehand');
+   drawBtn.textContent='Завершить / выключить';
+   setStatus('Проведите пальцем или мышью по карте вдоль границы зоны. Отпустите — контур создастся автоматически.');
+ };
+ function pointFromPointer(e){
+   const r=mapEl.getBoundingClientRect();
+   return map.containerPointToLatLng(L.point(e.clientX-r.left,e.clientY-r.top));
+ }
+ mapEl.addEventListener('pointerdown',e=>{
+   if(!freehand || e.target.closest('.leaflet-control'))return;
+   e.preventDefault();drawing=true;activePointer=e.pointerId;stroke=[pointFromPointer(e)];
+   try{mapEl.setPointerCapture(e.pointerId);}catch(_){}
+   if(preview)map.removeLayer(preview);
+   preview=L.polyline(stroke,{color:'#168b63',weight:3,dashArray:'6 5'}).addTo(map);
+ },{passive:false});
+ mapEl.addEventListener('pointermove',e=>{
+   if(!drawing || e.pointerId!==activePointer)return;
+   e.preventDefault();
+   const p=pointFromPointer(e),last=stroke[stroke.length-1];
+   if(map.distance(last,p)>2){stroke.push(p);if(preview)preview.setLatLngs(stroke);}
+ },{passive:false});
+ function finishStroke(e){
+   if(!drawing || (e && e.pointerId!==activePointer))return;
+   drawing=false;activePointer=null;
+   if(preview){map.removeLayer(preview);preview=null;}
+   if(stroke.length>=3){
+     const polygon=L.polygon(stroke,{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22});
+     drawn.addLayer(polygon);
+     setStatus('Контур готов! Если нужно, поправьте его инструментом редактирования на карте, затем нажмите «Сохранить зону».');
+   }else setStatus('Контур слишком короткий. Нажмите кнопку и обведите границу ещё раз.');
+   stroke=[];
+ }
+ mapEl.addEventListener('pointerup',finishStroke);
+ mapEl.addEventListener('pointercancel',finishStroke);
+
  document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
  document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');setStatus('Нет зоны для сохранения.');return;}localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));setStatus('Зона сохранена в памяти этого браузера на этом устройстве.');};
  document.getElementById('clear').onclick=()=>{drawn.clearLayers();localStorage.removeItem('delivery-zone-test-geojson');if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
