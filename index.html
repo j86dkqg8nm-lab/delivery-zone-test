@@ -49,7 +49,7 @@
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
  const drawn=new L.FeatureGroup().addTo(map);
  let checking=false, checkMarker=null;
- const API="https://delivery-zone-test-api.j86dkqg8nm.workers.dev";
+ const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev";
  const saved=localStorage.getItem('delivery-zone-test-geojson');
  function setStatus(s){status.textContent=s;}
  function restore(data){drawn.clearLayers();L.geoJSON(data,{style:{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22}}).eachLayer(l=>drawn.addLayer(l));}
