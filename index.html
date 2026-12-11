@@ -74,15 +74,12 @@
  const searchInput=document.getElementById('placeSearch');
  async function searchPlace(){
    const q=searchInput.value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
-   if(!q){setStatus('Введите «О’Юность», «Крыленко 1» или номер строения.');return;}
-   if(!/о.?юност|крыленко|строени[еяе]\s*[1-8]|1к1с[1-8]/i.test(q)){setStatus('В этом тестовом редакторе встроен поиск только по ЖК «О’Юность». Остальные места можно найти перемещением карты вручную.');return;}
-   const m=q.match(/(?:строени[еяе]\s*|1к1с)([1-8])/i);
-   const target=m?Number(m[1]):null;
+   if(!q){setStatus('Введите «О’Юность» или «Крыленко 1».');return;}
+   if(!/о.?юност|крыленко|строени[еяе]\s*[1-8]|1к1с[1-8]/i.test(q)){setStatus('Встроенный поиск знает только ЖК «О’Юность». Остальные места можно найти перемещением карты вручную.');return;}
    const lat=59.8930,lon=30.4494;
-   map.setView([lat,lon],target?18:17);
-   const label=target?'ЖК «О’Юность», строение '+target:'ЖК «О’Юность», улица Крыленко, 1, корпус 1';
-   L.popup().setLatLng([lat,lon]).setContent('<b>'+label+'</b><br>Приблизительный центр ЖК; контур зоны проверь на карте.').openOn(map);
-   setStatus('Показан ориентир ЖК «О’Юность». Точная точка строения не подменяется координатой соседнего объекта.');
+   map.setView([lat,lon],17);
+   L.popup().setLatLng([lat,lon]).setContent('<b>ЖК «О’Юность»</b><br>Общий ориентир комплекса, не координата конкретного строения.').openOn(map);
+   setStatus('Показан общий ориентир ЖК «О’Юность». Точные координаты отдельных строений не подменяются приблизительной точкой.');
  }
  document.getElementById('searchBtn').onclick=searchPlace;
  searchInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
