@@ -26,7 +26,7 @@
   </style>
 </head>
 <body>
-<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · данные сохраняются только в этом браузере</div><div class="search"><input id="placeSearch" type="search" placeholder="Найти улицу, адрес или место…" autocomplete="off"><button id="searchBtn">Найти</button></div></header>
+<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · тестирование зон доставки</div><div class="sub" style="margin-top:7px"><a href="./shop.html" style="color:#7dd3fc">Открыть тестовый магазин →</a></div><div class="search"><input id="placeSearch" type="search" placeholder="Найти улицу, адрес или место…" autocomplete="off"><button id="searchBtn">Найти</button></div></header>
 <div id="map" aria-label="Карта для построения зоны доставки"></div>
 <section class="panel">
   <div id="status" class="status">Загружаем карту… Если карта не появилась, проверьте подключение к интернету и обновите страницу.</div>
@@ -35,6 +35,7 @@
     <button id="check" class="secondary">Проверить точку</button>
     <button id="save" class="secondary">Сохранить зону</button>
     <button id="clear" class="danger">Удалить зону</button>
+    <button id="publish" class="secondary">Опубликовать зону для заказов</button>
   </div>
   <div class="hint">Найдите нужное место через поиск, приблизьте карту, нажмите «Обвести зону пальцем» и проведите пальцем по границе территории одним непрерывным движением. Чтобы двигать карту, сначала выключите режим обводки повторным нажатием кнопки. Для проверки нажмите «Проверить точку» и коснитесь карты.</div>
 </section>
@@ -48,6 +49,7 @@
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
  const drawn=new L.FeatureGroup().addTo(map);
  let checking=false, checkMarker=null;
+ const API="https://delivery-zone-test-api.j86dkqg8nm.workers.dev";
  const saved=localStorage.getItem('delivery-zone-test-geojson');
  function setStatus(s){status.textContent=s;}
  function restore(data){drawn.clearLayers();L.geoJSON(data,{style:{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22}}).eachLayer(l=>drawn.addLayer(l));}
@@ -138,6 +140,16 @@
 
  document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
  document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){setStatus('Нет зоны для сохранения.');return;}persistZone(true);};
+ document.getElementById('publish').onclick=async()=>{
+   if(!drawn.getLayers().length){setStatus('Сначала нарисуйте зону.');return;}
+   const features=drawn.toGeoJSON().features.map(f=>f.geometry).filter(Boolean);
+   const zone=features.length===1?features[0]:{type:'MultiPolygon',coordinates:features.flatMap(g=>g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])};
+   if(!['Polygon','MultiPolygon'].includes(zone.type)){setStatus('Не удалось подготовить полигон.');return;}
+   const btn=document.getElementById('publish');btn.disabled=true;btn.textContent='Публикуем…';
+   try{const res=await fetch(API+'/zone',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(zone)});const data=await res.json();if(!res.ok)throw new Error(data.error||'Ошибка публикации');setStatus('Зона опубликована на сервере. Теперь можно оформить тестовый заказ в тестовом магазине.');}
+   catch(e){setStatus('Не удалось опубликовать зону: '+e.message);}
+   finally{btn.disabled=false;btn.textContent='Опубликовать зону для заказов';}
+ };
  document.getElementById('clear').onclick=()=>{drawn.clearLayers();persistZone(false);if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
  function inside(point,poly){let x=point.lng,y=point.lat,inside=false;const rings=poly.getLatLngs();const ring=Array.isArray(rings[0])?rings[0]:rings;for(let i=0,j=ring.length-1;i<ring.length;j=i++){let xi=ring[i].lng,yi=ring[i].lat,xj=ring[j].lng,yj=ring[j].lat;let intersect=((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);if(intersect)inside=!inside;}return inside;}
  map.on('click',e=>{if(!checking)return;checking=false;if(checkMarker)map.removeLayer(checkMarker);let found=false;drawn.eachLayer(layer=>{if(layer instanceof L.Polygon&&inside(e.latlng,layer))found=true;});checkMarker=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:2,fillColor:found?'#16a36a':'#d94b4b',fillOpacity:1}).addTo(map);setStatus(found?'Точка ВНУТРИ зоны доставки.':'Точка ВНЕ зоны доставки.');});
