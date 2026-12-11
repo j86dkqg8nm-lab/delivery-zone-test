@@ -55,9 +55,20 @@
  else setStatus('Карта готова. Нарисуйте полигон зоны доставки.');
  const drawControl=new L.Control.Draw({position:'topright',draw:false,edit:{featureGroup:drawn,edit:true,remove:true}});
  map.addControl(drawControl);
- map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);setStatus('Зона создана. Нажмите «Сохранить зону», чтобы оставить её в этом браузере.');});
- map.on(L.Draw.Event.EDITED,()=>setStatus('Границы изменены. Не забудьте сохранить зону.'));
- map.on(L.Draw.Event.DELETED,()=>setStatus('Зона удалена с карты. Нажмите «Сохранить зону», чтобы удалить и сохранённую копию.'));
+ function persistZone(showMessage){
+   try{
+     if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');if(showMessage)setStatus('Сохранённая зона удалена.');return true;}
+     localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));
+     if(showMessage)setStatus('Зона сохранена на этом устройстве. После обновления страницы она должна остаться.');
+     return true;
+   }catch(err){
+     if(showMessage)setStatus('Не удалось сохранить зону в памяти браузера. Откройте страницу в Safari и повторите попытку.');
+     return false;
+   }
+ }
+ map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);persistZone(false);setStatus('Зона создана и автоматически сохранена.');});
+ map.on(L.Draw.Event.EDITED,()=>{persistZone(false);setStatus('Изменения границ автоматически сохранены.');});
+ map.on(L.Draw.Event.DELETED,()=>{persistZone(false);setStatus('Зона удалена и сохранение обновлено.');});
  const searchInput=document.getElementById('placeSearch');
  async function searchPlace(){
    const q=searchInput.value.trim();
@@ -117,7 +128,8 @@
    if(stroke.length>=3){
      const polygon=L.polygon(stroke,{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22});
      drawn.addLayer(polygon);
-     setStatus('Контур готов! Если нужно, поправьте его инструментом редактирования на карте, затем нажмите «Сохранить зону».');
+     persistZone(false);
+     setStatus('Контур готов и автоматически сохранён. После обновления страницы он должен остаться.');
    }else setStatus('Контур слишком короткий. Нажмите кнопку и обведите границу ещё раз.');
    stroke=[];
  }
@@ -125,8 +137,8 @@
  mapEl.addEventListener('pointercancel',finishStroke);
 
  document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
- document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');setStatus('Нет зоны для сохранения.');return;}localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));setStatus('Зона сохранена в памяти этого браузера на этом устройстве.');};
- document.getElementById('clear').onclick=()=>{drawn.clearLayers();localStorage.removeItem('delivery-zone-test-geojson');if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
+ document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){setStatus('Нет зоны для сохранения.');return;}persistZone(true);};
+ document.getElementById('clear').onclick=()=>{drawn.clearLayers();persistZone(false);if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
  function inside(point,poly){let x=point.lng,y=point.lat,inside=false;const rings=poly.getLatLngs();const ring=Array.isArray(rings[0])?rings[0]:rings;for(let i=0,j=ring.length-1;i<ring.length;j=i++){let xi=ring[i].lng,yi=ring[i].lat,xj=ring[j].lng,yj=ring[j].lat;let intersect=((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);if(intersect)inside=!inside;}return inside;}
  map.on('click',e=>{if(!checking)return;checking=false;if(checkMarker)map.removeLayer(checkMarker);let found=false;drawn.eachLayer(layer=>{if(layer instanceof L.Polygon&&inside(e.latlng,layer))found=true;});checkMarker=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:2,fillColor:found?'#16a36a':'#d94b4b',fillOpacity:1}).addTo(map);setStatus(found?'Точка ВНУТРИ зоны доставки.':'Точка ВНЕ зоны доставки.');});
 })();
