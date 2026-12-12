@@ -1,150 +1,67 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <meta name="theme-color" content="#101820">
-  <title>Delivery Zone — тест карты</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
-  <style>
-    *{box-sizing:border-box} body{margin:0;background:#101820;color:#f4f6f8;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
-    header{padding:16px 18px 12px;background:#17232e;border-bottom:1px solid #293845}
-    h1{font-size:19px;margin:0 0 5px} .sub{font-size:12px;color:#aab8c4}
-    .search{display:flex;gap:8px;margin-top:12px}.search input{min-width:0;flex:1;border:1px solid #405363;border-radius:10px;padding:12px;background:#0f1a23;color:#fff;font-size:15px}.search input::placeholder{color:#91a1ad}.search button{padding:0 16px}
-    #map{height:62vh;min-height:360px;background:#dce4e8} #map.freehand{touch-action:none;cursor:crosshair}
-    .panel{padding:14px 16px 22px;display:grid;gap:10px}
-    .status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
-    .actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-    button{border:0;border-radius:10px;padding:13px 10px;font-size:14px;font-weight:650;background:#e8eef2;color:#14212b}
-    button.secondary{background:#293b49;color:#f2f6f8} button.danger{background:#553139;color:#fff}
-    button:active{opacity:.75}
-    .hint{font-size:12px;color:#aab8c4;line-height:1.45}
-    .leaflet-container{font:14px -apple-system,BlinkMacSystemFont,sans-serif}
-    .leaflet-control-attribution{font-size:9px}
-    @media(min-width:760px){#map{height:65vh}.panel{max-width:900px;margin:auto}.actions{grid-template-columns:repeat(4,1fr)}}
-  </style>
-</head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820"><title>Редактор зон доставки</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#f4f6f8;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
+header{padding:15px 16px 12px;background:#17232e;border-bottom:1px solid #293845}h1{font-size:19px;margin:0 0 5px}.sub,.hint{font-size:12px;color:#aab8c4;line-height:1.45}
+.search{display:flex;gap:8px;margin-top:12px}.search input{min-width:0;flex:1;border:1px solid #405363;border-radius:10px;padding:12px;background:#0f1a23;color:#fff;font-size:15px}.search button{padding:0 15px}
+#map{height:56vh;min-height:340px;background:#dce4e8}.panel{padding:13px 15px 24px;display:grid;gap:10px}
+.status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{border:0;border-radius:10px;padding:13px 9px;font-size:14px;font-weight:650;background:#e8eef2;color:#14212b}button.secondary{background:#293b49;color:#f2f6f8}button.danger{background:#553139;color:#fff}button:disabled{opacity:.5}
+.zones{display:grid;gap:7px}.zone{display:flex;align-items:center;gap:8px;padding:10px 11px;background:#1b2a36;border-radius:10px}.zone span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}.zone button{padding:7px 10px;background:#553139;color:white}
+.leaflet-container{font:14px -apple-system,BlinkMacSystemFont,sans-serif}.leaflet-control-attribution{font-size:9px}
+@media(min-width:760px){#map{height:65vh}.panel{max-width:900px;margin:auto}.actions{grid-template-columns:repeat(4,1fr)}}
+</style></head>
 <body>
-<header><h1>Зона доставки — тест</h1><div class="sub">Отдельный проект · тестирование зон доставки</div><div class="sub" style="margin-top:7px"><a href="./shop.html" style="color:#7dd3fc">Открыть тестовый магазин →</a></div><div class="search"><input id="placeSearch" type="search" placeholder="Найти ЖК «О’Юность» или строение…" autocomplete="off"><button id="searchBtn">Найти</button></div></header>
-<div id="map" aria-label="Карта для построения зоны доставки"></div>
+<header><h1>Зоны доставки</h1><div class="sub">Рисуй отдельные территории. Заказ разрешён, если адрес попадает хотя бы в одну опубликованную зону.</div><div class="sub" style="margin-top:7px"><a href="./shop.html" style="color:#7dd3fc">Открыть тестовый магазин →</a></div>
+<div class="search"><input id="placeSearch" type="search" placeholder="Поиск места или адреса…" autocomplete="off"><button id="searchBtn">Найти</button></div></header>
+<div id="map" aria-label="Карта редактора зон доставки"></div>
 <section class="panel">
-  <div id="status" class="status">Загружаем карту… Если карта не появилась, проверьте подключение к интернету и обновите страницу.</div>
-  <div class="actions">
-    <button id="draw">Обвести зону пальцем</button>
-    <button id="check" class="secondary">Проверить точку</button>
-    <button id="save" class="secondary">Сохранить зону</button>
-    <button id="clear" class="danger">Удалить зону</button>
-    <button id="publish" class="secondary">Опубликовать зону для заказов</button>
-  </div>
-  <div class="hint">Найдите нужное место через поиск, приблизьте карту, нажмите «Обвести зону пальцем» и проведите пальцем по границе территории одним непрерывным движением. Чтобы двигать карту, сначала выключите режим обводки повторным нажатием кнопки. Для проверки нажмите «Проверить точку» и коснитесь карты.</div>
+<div id="status" class="status">Загружаем карту и список зон…</div>
+<div class="actions">
+<button id="draw">＋ Нарисовать зону</button><button id="save" class="secondary">Сохранить на устройстве</button>
+<button id="publish" class="secondary">Опубликовать все зоны</button><button id="clear" class="danger">Удалить все зоны</button>
+</div>
+<div><div style="font-weight:700;margin:3px 0 8px">Список зон</div><div id="zones" class="zones"><div class="hint">Пока зон нет.</div></div></div>
+<div class="hint">Нажми «Нарисовать зону», затем ставь точки по границе территории на карте. Чтобы закончить контур, нажми на первую точку или дважды коснись последней. Каждая зона сохраняется отдельно и получает название. Можно создать несколько зон. После публикации все они становятся разрешёнными для тестовых заказов. Удаление зоны из списка изменяет только редактор; нажми «Опубликовать все зоны», чтобы обновить сервер.</div>
 </section>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script>
-(function(){
- const status=document.getElementById('status');
- if(!window.L){status.textContent='Не удалось загрузить библиотеку карты. Проверьте интернет или попробуйте открыть страницу в Safari.';return;}
- const map=L.map('map',{zoomControl:true}).setView([59.8930,30.4494],16);
- L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
- const drawn=new L.FeatureGroup().addTo(map);
- let checking=false, checkMarker=null;
- const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev";
- const saved=localStorage.getItem('delivery-zone-test-geojson');
- function setStatus(s){status.textContent=s;}
- function restore(data){drawn.clearLayers();L.geoJSON(data,{style:{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22}}).eachLayer(l=>drawn.addLayer(l));}
- if(saved){try{restore(JSON.parse(saved));setStatus('Сохранённая зона загружена. Можно редактировать её или проверить точку.');}catch(e){setStatus('Карта готова. Не удалось прочитать старое сохранение.');}}
- else setStatus('Карта готова. Нарисуйте полигон зоны доставки.');
- const drawControl=new L.Control.Draw({position:'topright',draw:false,edit:{featureGroup:drawn,edit:true,remove:true}});
- map.addControl(drawControl);
- function persistZone(showMessage){
-   try{
-     if(!drawn.getLayers().length){localStorage.removeItem('delivery-zone-test-geojson');if(showMessage)setStatus('Сохранённая зона удалена.');return true;}
-     localStorage.setItem('delivery-zone-test-geojson',JSON.stringify(drawn.toGeoJSON()));
-     if(showMessage)setStatus('Зона сохранена на этом устройстве. После обновления страницы она должна остаться.');
-     return true;
-   }catch(err){
-     if(showMessage)setStatus('Не удалось сохранить зону в памяти браузера. Откройте страницу в Safari и повторите попытку.');
-     return false;
-   }
- }
- map.on(L.Draw.Event.CREATED,e=>{drawn.addLayer(e.layer);persistZone(false);setStatus('Зона создана и автоматически сохранена.');});
- map.on(L.Draw.Event.EDITED,()=>{persistZone(false);setStatus('Изменения границ автоматически сохранены.');});
- map.on(L.Draw.Event.DELETED,()=>{persistZone(false);setStatus('Зона удалена и сохранение обновлено.');});
- const searchInput=document.getElementById('placeSearch');
- async function searchPlace(){
-   const q=searchInput.value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
-   if(!q){setStatus('Введите «О’Юность» или «Крыленко 1».');return;}
-   if(!/о.?юност|крыленко|строени[еяе]\s*[1-8]|1к1с[1-8]/i.test(q)){setStatus('Встроенный поиск знает только ЖК «О’Юность». Остальные места можно найти перемещением карты вручную.');return;}
-   const lat=59.8930,lon=30.4494;
-   map.setView([lat,lon],17);
-   L.popup().setLatLng([lat,lon]).setContent('<b>ЖК «О’Юность»</b><br>Общий ориентир комплекса, не координата конкретного строения.').openOn(map);
-   setStatus('Показан общий ориентир ЖК «О’Юность». Точные координаты отдельных строений не подменяются приблизительной точкой.');
- }
- document.getElementById('searchBtn').onclick=searchPlace;
- searchInput.addEventListener('keydown',e=>{if(e.key==='Enter')searchPlace();});
- let freehand=false, drawing=false, stroke=[], preview=null, activePointer=null;
- const mapEl=map.getContainer(), drawBtn=document.getElementById('draw');
- function stopFreehand(){
-   freehand=false;drawing=false;stroke=[];activePointer=null;
-   mapEl.classList.remove('freehand');map.dragging.enable();
-   drawBtn.textContent='Обвести зону пальцем';
- }
- drawBtn.onclick=()=>{
-   checking=false;
-   if(freehand){stopFreehand();if(preview){map.removeLayer(preview);preview=null;}setStatus('Режим обводки выключен. Теперь карту можно перемещать.');return;}
-   freehand=true;map.dragging.disable();mapEl.classList.add('freehand');
-   drawBtn.textContent='Завершить / выключить';
-   setStatus('Проведите пальцем или мышью по карте вдоль границы зоны. Отпустите — контур создастся автоматически.');
- };
- function pointFromPointer(e){
-   const r=mapEl.getBoundingClientRect();
-   return map.containerPointToLatLng(L.point(e.clientX-r.left,e.clientY-r.top));
- }
- mapEl.addEventListener('pointerdown',e=>{
-   if(!freehand || e.target.closest('.leaflet-control'))return;
-   e.preventDefault();drawing=true;activePointer=e.pointerId;stroke=[pointFromPointer(e)];
-   try{mapEl.setPointerCapture(e.pointerId);}catch(_){}
-   if(preview)map.removeLayer(preview);
-   preview=L.polyline(stroke,{color:'#168b63',weight:3,dashArray:'6 5'}).addTo(map);
- },{passive:false});
- mapEl.addEventListener('pointermove',e=>{
-   if(!drawing || e.pointerId!==activePointer)return;
-   e.preventDefault();
-   const p=pointFromPointer(e),last=stroke[stroke.length-1];
-   if(map.distance(last,p)>2){stroke.push(p);if(preview)preview.setLatLngs(stroke);}
- },{passive:false});
- function finishStroke(e){
-   if(!drawing || (e && e.pointerId!==activePointer))return;
-   drawing=false;activePointer=null;
-   if(preview){map.removeLayer(preview);preview=null;}
-   if(stroke.length>=3){
-     const polygon=L.polygon(stroke,{color:'#168b63',weight:3,fillColor:'#20b981',fillOpacity:.22});
-     drawn.addLayer(polygon);
-     persistZone(false);
-     setStatus('Контур готов и автоматически сохранён. После обновления страницы он должен остаться.');
-   }else setStatus('Контур слишком короткий. Нажмите кнопку и обведите границу ещё раз.');
-   stroke=[];
- }
- mapEl.addEventListener('pointerup',finishStroke);
- mapEl.addEventListener('pointercancel',finishStroke);
-
- document.getElementById('check').onclick=()=>{checking=true;setStatus('Теперь коснитесь карты в любой точке — покажу, внутри она или снаружи зоны.');};
- document.getElementById('save').onclick=()=>{if(!drawn.getLayers().length){setStatus('Нет зоны для сохранения.');return;}persistZone(true);};
- document.getElementById('publish').onclick=async()=>{
-   if(!drawn.getLayers().length){setStatus('Сначала нарисуйте зону.');return;}
-   const features=drawn.toGeoJSON().features.map(f=>f.geometry).filter(Boolean);
-   const zone=features.length===1?features[0]:{type:'MultiPolygon',coordinates:features.flatMap(g=>g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[])};
-   if(!['Polygon','MultiPolygon'].includes(zone.type)){setStatus('Не удалось подготовить полигон.');return;}
-   const btn=document.getElementById('publish');btn.disabled=true;btn.textContent='Публикуем…';
-   try{const res=await fetch(API+'/zone',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(zone)});const data=await res.json();if(!res.ok)throw new Error(data.error||'Ошибка публикации');setStatus('Зона опубликована на сервере. Теперь можно оформить тестовый заказ в тестовом магазине.');}
-   catch(e){setStatus('Не удалось опубликовать зону: '+e.message);}
-   finally{btn.disabled=false;btn.textContent='Опубликовать зону для заказов';}
- };
- document.getElementById('clear').onclick=()=>{drawn.clearLayers();persistZone(false);if(checkMarker){map.removeLayer(checkMarker);checkMarker=null;}setStatus('Зона и её сохранённая копия удалены.');};
- function inside(point,poly){let x=point.lng,y=point.lat,inside=false;const rings=poly.getLatLngs();const ring=Array.isArray(rings[0])?rings[0]:rings;for(let i=0,j=ring.length-1;i<ring.length;j=i++){let xi=ring[i].lng,yi=ring[i].lat,xj=ring[j].lng,yj=ring[j].lat;let intersect=((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);if(intersect)inside=!inside;}return inside;}
- map.on('click',e=>{if(!checking)return;checking=false;if(checkMarker)map.removeLayer(checkMarker);let found=false;drawn.eachLayer(layer=>{if(layer instanceof L.Polygon&&inside(e.latlng,layer))found=true;});checkMarker=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:2,fillColor:found?'#16a36a':'#d94b4b',fillOpacity:1}).addTo(map);setStatus(found?'Точка ВНУТРИ зоны доставки.':'Точка ВНЕ зоны доставки.');});
+(()=> {
+const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev", KEY="delivery-zone-test-zones-v2";
+const status=document.getElementById("status"), list=document.getElementById("zones");
+const setStatus=t=>status.textContent=t;
+if(!window.L){setStatus("Не удалось загрузить карту. Проверь интернет и обнови страницу.");return;}
+const map=L.map("map").setView([59.8930,30.4494],16);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+const group=L.featureGroup().addTo(map);let nextId=1;
+const style={color:"#168b63",weight:3,fillColor:"#20b981",fillOpacity:.2};
+function getZones(){return group.getLayers().map((layer,i)=>({name:layer.zoneName||("Зона "+(i+1)),geometry:layer.toGeoJSON().geometry}));}
+function renderList(){
+const zones=getZones();list.innerHTML="";
+if(!zones.length){list.innerHTML='<div class="hint">Пока зон нет. Нарисуй первую на карте.</div>';return;}
+zones.forEach((z,i)=>{const row=document.createElement("div");row.className="zone";const label=document.createElement("span");label.textContent=(i+1)+". "+z.name;const del=document.createElement("button");del.textContent="Удалить";del.onclick=()=>{const layer=group.getLayers()[i];group.removeLayer(layer);renderList();localSave(false);setStatus("Зона удалена из редактора. Чтобы применить удаление к заказам, опубликуй список зон.");};row.append(label,del);list.append(row);});
+}
+function localSave(show=true){try{localStorage.setItem(KEY,JSON.stringify(getZones()));if(show)setStatus("Список зон сохранён на этом устройстве.");return true;}catch(e){if(show)setStatus("Не удалось сохранить список на устройстве.");return false;}}
+function addGeometry(geometry,name){const layer=L.geoJSON(geometry,{style}).getLayers()[0];if(!layer)return;layer.setStyle(style);layer.zoneName=name||("Зона "+(group.getLayers().length+1));group.addLayer(layer);}
+function restore(zones){group.clearLayers();(zones||[]).forEach(z=>addGeometry(z.geometry,z.name));renderList();}
+function askName(){const defaultName="Зона "+(group.getLayers().length+1);const value=prompt("Название зоны доставки:",defaultName);return value&&value.trim()?value.trim():defaultName;}
+try{const old=localStorage.getItem("delivery-zone-test-geojson");if(old)localStorage.removeItem("delivery-zone-test-geojson");const local=localStorage.getItem(KEY);if(local){restore(JSON.parse(local));setStatus("Загружены сохранённые зоны с этого устройства.");}else{restore([]);setStatus("Готово. Нарисуй первую разрешённую зону.");}}catch(e){restore([]);setStatus("Редактор готов. Старое локальное сохранение не удалось прочитать.");}
+const drawBtn=document.getElementById("draw");let drawer=null;
+drawBtn.onclick=()=>{if(drawer){drawer.disable();drawer=null;drawBtn.textContent="＋ Нарисовать зону";return;}drawer=new L.Draw.Polygon(map,{allowIntersection:false,showArea:true,shapeOptions:style,repeatMode:false});drawer.enable();drawBtn.textContent="Отмена рисования";setStatus("Отмечай вершины контура на карте. Заверши двойным нажатием или касанием первой точки.");};
+map.on(L.Draw.Event.CREATED,e=>{drawer=null;drawBtn.textContent="＋ Нарисовать зону";const name=askName();e.layer.zoneName=name;e.layer.setStyle(style);group.addLayer(e.layer);renderList();localSave(false);setStatus("Добавлена зона «"+name+"». Можешь нарисовать следующую.");});
+map.on(L.Draw.Event.EDITED,()=>{localSave(false);renderList();setStatus("Границы зон изменены.");});
+map.addControl(new L.Control.Draw({position:"topright",draw:false,edit:{featureGroup:group,edit:true,remove:false}}));
+document.getElementById("save").onclick=()=>localSave(true);
+document.getElementById("clear").onclick=()=>{if(!confirm("Удалить все зоны из редактора? Чтобы удалить их и с сервера, после этого нажми «Опубликовать все зоны»."))return;group.clearLayers();renderList();localSave(false);setStatus("Все зоны удалены из редактора. Опубликуй пустой список, чтобы отключить их для заказов.");};
+document.getElementById("publish").onclick=async()=>{const zones=getZones();const btn=document.getElementById("publish");btn.disabled=true;btn.textContent="Публикуем…";try{const res=await fetch(API+"/zones",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({zones})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Ошибка публикации");setStatus(zones.length?"Опубликовано зон: "+data.count+". Заказы разрешены внутри любой из них.":"Все зоны удалены с сервера. Сейчас нет разрешённых территорий для заказов.");}catch(e){setStatus("Не удалось опубликовать зоны: "+e.message);}finally{btn.disabled=false;btn.textContent="Опубликовать все зоны";}};
+const searchInput=document.getElementById("placeSearch");
+async function search(){const q=searchInput.value.trim();if(!q){setStatus("Введи адрес или название места.");return;}setStatus("Ищем место…");try{const u="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(q);const r=await fetch(u,{headers:{"Accept-Language":"ru"}});if(!r.ok)throw new Error("Сервис поиска временно недоступен");const a=await r.json();if(!a.length)throw new Error("Место не найдено. Попробуй уточнить запрос или передвинь карту вручную.");map.setView([Number(a[0].lat),Number(a[0].lon)],17);L.popup().setLatLng([Number(a[0].lat),Number(a[0].lon)]).setContent(a[0].display_name).openOn(map);setStatus("Место найдено. Приблизь карту и нарисуй контур.");}catch(e){setStatus(e.message);}}
+document.getElementById("searchBtn").onclick=search;searchInput.addEventListener("keydown",e=>{if(e.key==="Enter")search();});
+fetch(API+"/zones").then(r=>r.json()).then(data=>{if(Array.isArray(data.zones)&&data.zones.length){restore(data.zones);setStatus("С сервера загружено разрешённых зон: "+data.zones.length+".");}else setStatus("На сервере пока нет разрешённых зон. Нарисуй первую.");}).catch(()=>setStatus("Не удалось прочитать серверный список. Можно рисовать зоны, публикация проверит соединение."));
 })();
-</script>
-</body>
-</html>
+</script></body></html>
