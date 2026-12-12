@@ -62,36 +62,17 @@ if(requestId!==addressRequest)return;
 const a=d.address||{};
 const road=a.road||a.pedestrian||a.residential||a.footway||a.neighbourhood||'';
 const rawNum=String(a.house_number||'').trim();
-function splitHouseNumber(value){
-const source=String(value||'').trim();
-const base=(source.match(/^(\\d+[а-яa-z]?)/i)||[])[1]||source;
-const rest=source.slice(base.length);
-const corpus=(rest.match(/(?:корпус|корп\\.?|кор\\.?|к)\\s*[№.-]*\\s*(\\d+[а-яa-z]?)/i)||[])[1]||'';
-const structure=(rest.match(/(?:строение|стр\\.?|ст\\.?|с)\\s*[№.-]*\\s*(\\d+[а-яa-z]?)/i)||[])[1]||'';
-return {house:base,corpus,structure};
-}
 if(road)$('street').value=road;
-if(rawNum){
-const parts=splitHouseNumber(rawNum);
-$('house').value=parts.house;
-if(parts.corpus)$('corpus').value=parts.corpus;
-if(parts.structure)$('structure').value=parts.structure;
-}
+if(rawNum)$('house').value=rawNum;
 if(road&&rawNum)$('pointStatus').textContent='✓ Улица и дом загружены. Проверяем дополнительные сведения…';
 else $('pointStatus').textContent='Адрес определён не полностью. Проверяем данные здания…';
 building.then(tags=>{
 if(requestId!==addressRequest)return;
 const buildingRoad=tags['addr:street']||road;
 const buildingNum=String(tags['addr:housenumber']||rawNum).trim();
-const parts=splitHouseNumber(buildingNum);
-const num=parts.house;
-const corpus=String(tags['addr:corpus']||parts.corpus||'').trim();
-const structure=String(tags['addr:structure']||parts.structure||'').trim();
 if(buildingRoad)$('street').value=buildingRoad;
-if(num)$('house').value=num;
-if(corpus)$('corpus').value=corpus;
-if(structure)$('structure').value=structure;
-if(buildingRoad&&num)$('pointStatus').textContent='✓ Адрес загружен. Корпус и строение распределены по отдельным полям, если эти данные есть в OpenStreetMap. Остальные поля заполни вручную.';
+if(buildingNum)$('house').value=buildingNum;
+if(buildingRoad&&buildingNum)$('pointStatus').textContent='✓ Улица и дом загружены. Подъезд, квартиру и этаж можно заполнить ниже.';
 }).catch(()=>{
 if(requestId!==addressRequest)return;
 $('pointStatus').textContent=road&&rawNum?'✓ Улица и дом загружены. Дополнительные сведения о здании сейчас недоступны.':'Не удалось получить дополнительные сведения. Попробуй передвинуть маркер точнее.';
@@ -99,7 +80,7 @@ $('pointStatus').textContent=road&&rawNum?'✓ Улица и дом загруж
 }catch(e){
 if(requestId===addressRequest)$('pointStatus').textContent='Адрес автоматически не распознался. Передвинь метку точнее или заполни улицу и дом вручную.';
 }
-}function setPoint(latlng,doReverse=true){selected={lat:latlng.lat,lng:latlng.lng};$('street').value='';$('house').value='';$('corpus').value='';$('structure').value='';if(marker)marker.setLatLng(latlng);else marker=L.marker(latlng,{draggable:true}).addTo(map);marker.off('dragend');marker.on('dragend',e=>setPoint(e.target.getLatLng(),true));checkPoint();if(doReverse){$('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ' )+'Определяем адрес здания…';return reverseAddress(selected.lat,selected.lng).then(checkPoint);}}
+}function setPoint(latlng,doReverse=true){selected={lat:latlng.lat,lng:latlng.lng};$('street').value='';$('house').value='';if(marker)marker.setLatLng(latlng);else marker=L.marker(latlng,{draggable:true}).addTo(map);marker.off('dragend');marker.on('dragend',e=>setPoint(e.target.getLatLng(),true));checkPoint();if(doReverse){$('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ' )+'Определяем адрес здания…';return reverseAddress(selected.lat,selected.lng).then(checkPoint);}}
 async function init(){if(!window.L){$('pointStatus').textContent='Не удалось загрузить библиотеку карты. Обнови страницу.';return;}map=L.map('map',{attributionControl:true}).setView([59.8930,30.4494],16);map.attributionControl.setPrefix(false);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);map.on('click',e=>setPoint(e.latlng,true));try{const r=await fetch(API+'/zones'),d=await r.json();zones=Array.isArray(d.zones)?d.zones:[];if(!zones.length){$('pointStatus').textContent='Зона доставки ещё не опубликована. Сначала нарисуй и опубликуй её в редакторе.';return;}const fc={type:'FeatureCollection',features:zones.map(z=>({type:'Feature',properties:{name:z.name},geometry:z.geometry||z}))};const layer=L.geoJSON(fc,{style:{color:'#22c55e',weight:3,fillColor:'#22c55e',fillOpacity:.2}}).addTo(map);map.fitBounds(layer.getBounds(),{padding:[18,18],maxZoom:17});$('pointStatus').textContent='Зоны загружены. Найди свой дом или нажми на него на карте.';setTimeout(()=>map.invalidateSize(),150);}catch(e){$('pointStatus').textContent='Не удалось загрузить зоны с сервера: '+e.message;}}
 $('submit').onclick=async()=>{if(!selected||!inside){checkPoint();return;}const btn=$('submit');const street=$('street').value.trim(),house=$('house').value.trim();if(!street||!house){$('result').textContent='Не удалось автоматически определить улицу и дом. Попробуй поставить маркер точнее на здание или воспользоваться поиском.';return;}btn.disabled=true;btn.textContent='Проверяем точку на сервере…';$('result').textContent='Сервер проверяет координаты относительно опубликованных зон.';const address={city:'Санкт-Петербург',street,house};const details={entrance:$('entrance').value.trim(),apartment:$('apartment').value.trim(),floor:$('floor').value.trim(),comment:$('comment').value.trim()};try{const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer:$('customer').value.trim(),address,details,location:selected,items:[{name:'Тестовый товар',qty,price:250}]})});const d=await r.json();if(!r.ok)throw new Error((d.error||'Заказ не принят')+' [HTTP '+r.status+']');$('result').textContent='✓ ТЕСТОВЫЙ ЗАКАЗ ПРИНЯТ · '+d.order.id+'\nАдрес: '+d.order.addressText+'\nПроверка: '+d.order.verifiedAddress;await loadOrders();}catch(e){$('result').textContent='Заказ не оформлен: '+e.message;}finally{btn.disabled=!inside;btn.textContent=inside?'Проверить точку и оформить тестовый заказ':'Сначала выбери точку внутри зоны';}};
 async function loadOrders(){try{const r=await fetch(API+'/orders'),d=await r.json();if(!r.ok)throw new Error('Ошибка загрузки');$('orders').innerHTML=d.orders.length?d.orders.map(o=>'<div class="order"><b>'+esc(o.id)+'</b> · '+new Date(o.createdAt).toLocaleString('ru-RU')+'<br>'+esc(o.customer)+' · '+esc(o.addressText)+'<br>'+esc(o.details?.entrance||'—')+' подъезд · квартира '+esc(o.details?.apartment||'—')+' · этаж '+esc(o.details?.floor||'—')+'<br>'+esc(o.details?.comment||'')+'<br><span class="muted">'+esc(o.verifiedAddress||'')+'</span><br><b>'+o.total+' ₽</b> · '+esc(o.status)+'</div>').join(''):'Пока заказов нет.';}catch(e){$('orders').textContent='Не удалось загрузить журнал: '+e.message;}}
