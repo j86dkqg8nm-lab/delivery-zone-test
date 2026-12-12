@@ -117,33 +117,32 @@ if(!parsed.street||!parsed.house)throw new Error('Введи улицу и но�
 const streetName=parsed.street.replace(/^(?:улица|ул)\s*/,'').trim();
 const baseQuery=streetName+' '+parsed.house;
 const fullAddress=streetName+' '+parsed.house+(parsed.corpus?' корпус '+parsed.corpus:'')+(parsed.structure?' строение '+parsed.structure:'');
-const requests=[
-'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&countrycodes=ru&layer=address&q='+encodeURIComponent(fullAddress+', Санкт-Петербург'),
-'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&countrycodes=ru&layer=address&q='+encodeURIComponent(baseQuery+', Санкт-Петербург')
-];
-let all=[];
-for(let i=0;i<requests.length;i++){
-try{const r=await fetch(requests[i],{headers:{'Accept-Language':'ru'}});if(r.ok)all=all.concat(await r.json());}catch(e){}
-}
-let results=[...new Map(all.map(d=>[d.osm_type+':'+d.osm_id,d])).values()];
+const url='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&limit=20&countrycodes=ru&layer=address&q='+encodeURIComponent(fullAddress+', Санкт-Петербург');
+let results=[];
+try{
+const r=await fetch(url,{headers:{'Accept-Language':'ru'}});
+if(r.ok)results=await r.json();
+}catch(e){}
 const wanted=parsed.house.toLowerCase();
+const wantedCorpus=parsed.corpus.toLowerCase();
+const wantedStructure=parsed.structure.toLowerCase();
 results=results.filter(d=>{
 const a=d.address||{};
-const hn=String(a.house_number||'').toLowerCase().replace(/[\s.,]/g,'');
-const display=String(d.display_name||'').toLowerCase().replace(/ё/g,'е');
-const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\s*/,'');
-const streetOk=road.includes(streetName)||display.includes(streetName);
-const houseOk=hn===wanted||hn.startsWith(wanted+'к')||hn.startsWith(wanted+'/')||display.includes('дом '+wanted);
-const corpusOk=!parsed.corpus||hn.includes('к'+parsed.corpus)||hn.includes('корп'+parsed.corpus)||display.includes('корпус '+parsed.corpus)||display.includes('корп. '+parsed.corpus);
-const structureOk=!parsed.structure||hn.includes('стр'+parsed.structure)||hn.includes('с'+parsed.structure)||display.includes('строение '+parsed.structure)||display.includes('стр. '+parsed.structure);
+const hn=String(a.house_number||'').toLowerCase().replace(/[\\s.,]/g,'');
+const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\\s*/,'');
+const streetOk=road===streetName||road.includes(streetName);
+const houseOk=hn===wanted||hn.startsWith(wanted+'к')||hn.startsWith(wanted+'/');
+const corpusTag=String(a['addr:corpus']||a.corpus||'').toLowerCase();
+const structureTag=String(a['addr:structure']||a.structure||'').toLowerCase();
+const corpusInNumber=hn.includes('к'+wantedCorpus)||hn.includes('корп'+wantedCorpus);
+const structureInNumber=hn.includes('стр'+wantedStructure)||hn.includes('с'+wantedStructure);
+const corpusOk=!wantedCorpus||corpusTag===wantedCorpus||corpusInNumber;
+const structureOk=!wantedStructure||structureTag===wantedStructure||structureInNumber;
+const named=!!(d.name||d.namedetails?.name||d.namedetails?.['name:ru']);
 const unwanted=['amenity','shop','tourism','leisure','office','craft'];
-const addressObject=(d.class==='building'||d.type==='house'||d.type==='building'||!!a.house_number)&&!unwanted.includes(d.class);
-return streetOk&&houseOk&&corpusOk&&structureOk&&addressObject;
+const building=d.class==='building'||d.type==='house'||d.type==='building';
+return streetOk&&houseOk&&corpusOk&&structureOk&&building&&!unwanted.includes(d.class)&&!named;
 });
-if(!results.length){
-const structured='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=10&countrycodes=ru&layer=address&q='+encodeURIComponent(fullAddress+', Санкт-Петербург');
-try{await new Promise(resolve=>setTimeout(resolve,1100));const r=await fetch(structured,{headers:{'Accept-Language':'ru'}});if(r.ok){const list=await r.json();results=list.filter(d=>{const a=d.address||{};const hn=String(a.house_number||'').toLowerCase().replace(/\s+/g,'');const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase();return (hn===wanted||hn.startsWith(wanted+'к')||hn.startsWith(wanted+'/'))&&(road.includes(streetName)||String(d.display_name||'').toLowerCase().includes(streetName))&&(d.class==='building'||d.type==='house'||d.type==='building'||!!a.house_number);});}}catch(e){}
-}
 if(!results.length)throw new Error('Дом с таким номером не найден в адресных данных OpenStreetMap. Это не значит, что дома нет: поставь метку вручную прямо на нужное здание на карте.');
 results.sort((a,b)=>(a.class==='building'?0:1)-(b.class==='building'?0:1));
 showSearchResults(results.slice(0,8),parsed);
