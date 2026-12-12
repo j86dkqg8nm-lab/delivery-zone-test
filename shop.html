@@ -36,7 +36,7 @@ const requestId=++addressRequest;
 $('street').value='';$('house').value='';$('corpus').value='';$('structure').value='';
 $('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ')+'Определяем улицу и дом…';
 const nominatim=(async()=>{
-const u='API+'/reverse?zoom=18&lang=ru&lat='+'+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
+const u=API+'/reverse?zoom=18&lang=ru&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
 const r=await fetch(u,{headers:{'Accept':'application/json'}});
 if(!r.ok)throw new Error('Сервис адресов временно недоступен (HTTP '+r.status+')');
 const payload=await r.json();
@@ -103,8 +103,8 @@ const box=$('searchSuggestions');box.innerHTML='';
 items.forEach(d=>{
 const btn=document.createElement('button');btn.type='button';btn.className='suggestion';
 btn.textContent=d.name||d.display_name.split(',')[0];
-const small=document.createElement('small');small.textContent=d.display_name||'';btn.appendChild(small);
-btn.onclick=()=>{box.innerHTML='';const ll={lat:Number(d.lat),lng:Number(d.lon)};map.setView(ll,18);Promise.resolve(setPoint(ll,true)).then(()=>{if(parsed?.corpus)$('corpus').value=parsed.corpus;if(parsed?.structure)$('structure').value=parsed.structure;});};
+const small=document.createElement('small');small.textContent=(d.display_name||'')+(d._addressPrecision==='house_only'?' · корпус/строение не подтверждены':'');btn.appendChild(small);
+btn.onclick=()=>{box.innerHTML='';const ll={lat:Number(d.lat),lng:Number(d.lon)};map.setView(ll,18);Promise.resolve(setPoint(ll,true)).then(()=>{if(parsed?.corpus)$('corpus').value=parsed.corpus;if(parsed?.structure)$('structure').value=parsed.structure;if(d._addressPrecision==='house_only')$('pointStatus').textContent='Найден только основной номер дома. Корпус и строение взяты из твоего запроса, но не подтверждены картой. Проверь метку на нужном здании.';});};
 box.appendChild(btn);
 });
 }
@@ -117,33 +117,47 @@ const parsed=expandAddressQuery(raw);
 if(!parsed.street||!parsed.house)throw new Error('Введи улицу и номер дома, например: Крыленко 1 к1 стр 2.');
 const streetName=parsed.street.replace(/^(?:улица|ул)\s*/,'').trim();
 const fullAddress=streetName+' '+parsed.house+(parsed.corpus?' корпус '+parsed.corpus:'')+(parsed.structure?' строение '+parsed.structure:'');
-const url='API+'/geocode?q='+'+encodeURIComponent(fullAddress+', Санкт-Петербург, Россия')+'&limit=10&countrycodes=ru&lang=ru';
+const requestGeocode=async q=>{
+const url=API+'/geocode?q='+encodeURIComponent(q+', Санкт-Петербург, Россия')+'&limit=10&countrycodes=ru&lang=ru';
 const r=await fetch(url,{headers:{'Accept':'application/json'}});
 if(!r.ok)throw new Error('Сервис поиска адресов временно недоступен (HTTP '+r.status+'). Попробуй позже или поставь метку вручную.');
 const payload=await r.json();
-const candidates=Array.isArray(payload.results)?payload.results:[];
-const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/^(улица|ул\.?|проспект|пр-т)\s*/,'').replace(/[\s.,№-]+/g,'').trim();
-const normNumber=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/корпус|корп\.?|кор\.?/g,'к').replace(/строение|стр\.?/g,'с').replace(/\s+/g,'').replace(/[.,№-]/g,'');
-const wanted=normNumber(parsed.house+(parsed.corpus?'к'+parsed.corpus:'')+(parsed.structure?'с'+parsed.structure:''));
+return Array.isArray(payload.results)?payload.results:[];
+};
+const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/^(улица|ул\\.?|проспект|пр-т)\\s*/,'').replace(/[\\s.,№-]+/g,'').trim();
+const normNumber=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/корпус|корп\\.?|кор\\.?/g,'к').replace(/строение|стр\\.?/g,'с').replace(/\\s+/g,'').replace(/[.,№-]/g,'');
 const wantedStreet=norm(streetName);
-const results=candidates.filter(d=>{
+const wantedHouse=normNumber(parsed.house);
+const wanted=normNumber(parsed.house+(parsed.corpus?'к'+parsed.corpus:'')+(parsed.structure?'с'+parsed.structure:''));
+const isBuilding=d=>d.addresstype==='house'||d.category==='building'||d.type==='house'||d.type==='building';
+const isExact=d=>{
 const a=d.address||{};
 const road=a.road||a.street||a.pedestrian||a.residential||'';
-const streetText=norm(road||d.display_name||'');
-const streetOk=!!wantedStreet&&streetText.includes(wantedStreet);
 let actual=normNumber(a.house_number||a.housenumber||a.house||'');
 const corpus=String(a.corpus||a['addr:corpus']||'').trim();
 const structure=String(a.structure||a['addr:structure']||'').trim();
 if(corpus&&!actual.includes('к'+normNumber(corpus)))actual+='к'+normNumber(corpus);
 if(structure&&!actual.includes('с'+normNumber(structure)))actual+='с'+normNumber(structure);
-const houseOk=actual===wanted;
-const houseFeature=d.addresstype==='house'||d.category==='building'||d.type==='house'||d.type==='building';
-const forbidden=['amenity','shop','tourism','leisure','office','craft'];
-return streetOk&&houseOk&&houseFeature&&!forbidden.includes(d.category);
+return !!road&&norm(road).includes(wantedStreet)&&actual===wanted&&isBuilding(d);
+};
+let candidates=await requestGeocode(fullAddress);
+let results=candidates.filter(isExact);
+let baseOnly=false;
+if(!results.length&&(parsed.corpus||parsed.structure)){
+const baseCandidates=await requestGeocode(streetName+' '+parsed.house);
+results=baseCandidates.filter(d=>{
+const a=d.address||{};
+const road=a.road||a.street||a.pedestrian||a.residential||'';
+const actual=normNumber(a.house_number||a.housenumber||a.house||'');
+return !!road&&norm(road).includes(wantedStreet)&&actual===wantedHouse&&isBuilding(d);
 });
+baseOnly=results.length>0;
+}
 if(!results.length)throw new Error('Точный дом не найден в адресных данных. Мы специально не показываем кафе и другие организации вместо дома. Поставь метку вручную на нужное здание на карте — сервер всё равно проверит координаты зоны.');
 results.sort((a,b)=>(a.addresstype==='house'?0:1)-(b.addresstype==='house'?0:1));
+results.forEach(d=>{if(baseOnly)d._addressPrecision='house_only';});
 showSearchResults(results.slice(0,8),parsed);
+$('pointStatus').textContent=baseOnly?'Найден основной номер дома, но корпус и строение в адресных данных не подтверждены. Проверь расположение на карте и при необходимости передвинь метку на нужное здание.':'Найдены точные адресные объекты. Выбери нужное здание.';
 $('pointStatus').textContent='Найдены адресные объекты. Выбери нужное здание.';
 }catch(e){$('pointStatus').textContent=e.message;}
 finally{$('searchBtn').disabled=false;}
