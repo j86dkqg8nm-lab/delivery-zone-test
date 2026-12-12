@@ -122,8 +122,8 @@ const r=await fetch(url,{headers:{'Accept':'application/json'}});
 if(!r.ok)throw new Error('Сервис поиска адресов временно недоступен (HTTP '+r.status+'). Попробуй позже или поставь метку вручную.');
 const payload=await r.json();
 const candidates=Array.isArray(payload.results)?payload.results:[];
-const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/^(улица|ул\\.?|проспект|пр-т)\\s*/,'').replace(/[\\s.,№-]+/g,'').trim();
-const normNumber=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/корпус|корп\\.?|кор\\.?/g,'к').replace(/строение|стр\\.?/g,'с').replace(/\\s+/g,'').replace(/[.,№-]/g,'');
+const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/^(улица|ул\.?|проспект|пр-т)\s*/,'').replace(/[\s.,№-]+/g,'').trim();
+const normNumber=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/корпус|корп\.?|кор\.?/g,'к').replace(/строение|стр\.?/g,'с').replace(/\s+/g,'').replace(/[.,№-]/g,'');
 const wanted=normNumber(parsed.house+(parsed.corpus?'к'+parsed.corpus:'')+(parsed.structure?'с'+parsed.structure:''));
 const wantedStreet=norm(streetName);
 const results=candidates.filter(d=>{
