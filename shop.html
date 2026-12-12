@@ -131,7 +131,8 @@ const hn=String(a.house_number||'').toLowerCase().replace(/\s+/g,'');
 const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\s*/,'');
 const streetOk=road.includes(streetName)||String(d.display_name||'').toLowerCase().includes(streetName);
 const houseOk=hn===wanted||new RegExp('^'+wanted.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:к|корп|стр|с|/|$)').test(hn);
-const addressObject=d.class==='building'||d.type==='house'||d.type==='building'||!!a.house_number;
+const unwanted=['amenity','shop','tourism','leisure','office','craft'];
+const addressObject=(d.class==='building'||d.type==='house'||d.type==='building'||!!a.house_number)&&!unwanted.includes(d.class);
 return streetOk&&houseOk&&addressObject;
 });
 if(!results.length){
