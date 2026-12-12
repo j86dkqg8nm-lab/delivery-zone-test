@@ -62,27 +62,40 @@ if(requestId!==addressRequest)return;
 const a=d.address||{};
 const road=a.road||a.pedestrian||a.residential||a.footway||a.neighbourhood||'';
 const rawNum=String(a.house_number||'').trim();
+function splitHouseNumber(value){
+const source=String(value||'').trim();
+const base=(source.match(/^(\\d+[а-яa-z]?)/i)||[])[1]||source;
+const rest=source.slice(base.length);
+const corpus=(rest.match(/(?:корпус|корп\\.?|кор\\.?|к)\\s*[№.-]*\\s*(\\d+[а-яa-z]?)/i)||[])[1]||'';
+const structure=(rest.match(/(?:строение|стр\\.?|ст\\.?|с)\\s*[№.-]*\\s*(\\d+[а-яa-z]?)/i)||[])[1]||'';
+return {house:base,corpus,structure};
+}
 if(road)$('street').value=road;
-if(rawNum)$('house').value=rawNum;
-if(road&&rawNum)$('pointStatus').textContent='✓ Улица и дом загружены. Проверяем корпус и строение…';
+if(rawNum){
+const parts=splitHouseNumber(rawNum);
+$('house').value=parts.house;
+if(parts.corpus)$('corpus').value=parts.corpus;
+if(parts.structure)$('structure').value=parts.structure;
+}
+if(road&&rawNum)$('pointStatus').textContent='✓ Улица и дом загружены. Проверяем дополнительные сведения…';
 else $('pointStatus').textContent='Адрес определён не полностью. Проверяем данные здания…';
 building.then(tags=>{
 if(requestId!==addressRequest)return;
 const buildingRoad=tags['addr:street']||road;
 const buildingNum=String(tags['addr:housenumber']||rawNum).trim();
-let num=buildingNum;
-let corpus=String(tags['addr:corpus']||'').trim();
-let structure=String(tags['addr:structure']||'').trim();
-let m;
-if(!corpus&&(m=buildingNum.match(/^(\d+[а-яa-z]?)[\s,]*(?:корпус|корп\.?|кор\.?|к)[\s№.-]*(\d+[а-яa-z]?)$/i))){num=m[1];corpus=m[2];}
-else if(!structure&&(m=buildingNum.match(/^(\d+[а-яa-z]?)[\s,]*(?:строение|стр\.?|с)[\s№.-]*(\d+[а-яa-z]?)$/i))){num=m[1];structure=m[2];}
-else {num=(buildingNum.match(/^(\d+[а-яa-z]?)/i)||[])[1]||buildingNum;}
+const parts=splitHouseNumber(buildingNum);
+const num=parts.house;
+const corpus=String(tags['addr:corpus']||parts.corpus||'').trim();
+const structure=String(tags['addr:structure']||parts.structure||'').trim();
 if(buildingRoad)$('street').value=buildingRoad;
 if(num)$('house').value=num;
 if(corpus)$('corpus').value=corpus;
 if(structure)$('structure').value=structure;
-if(buildingRoad&&num)$('pointStatus').textContent='✓ Адрес загружен. Корпус и строение добавлены, если они есть в OpenStreetMap. Остальные поля заполни вручную.';
-}).catch(()=>{if(requestId===addressRequest)$('pointStatus').textContent=road&&rawNum?'✓ Улица и дом загружены. Дополнительные сведения о здании сейчас недоступны.':'Не удалось получить дополнительные сведения. Попробуй передвинуть маркер точнее.';});
+if(buildingRoad&&num)$('pointStatus').textContent='✓ Адрес загружен. Корпус и строение распределены по отдельным полям, если эти данные есть в OpenStreetMap. Остальные поля заполни вручную.';
+}).catch(()=>{
+if(requestId!==addressRequest)return;
+$('pointStatus').textContent=road&&rawNum?'✓ Улица и дом загружены. Дополнительные сведения о здании сейчас недоступны.':'Не удалось получить дополнительные сведения. Попробуй передвинуть маркер точнее.';
+});
 }catch(e){
 if(requestId===addressRequest)$('pointStatus').textContent='Адрес автоматически не распознался. Передвинь метку точнее или заполни улицу и дом вручную.';
 }
