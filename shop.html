@@ -89,21 +89,19 @@ if(requestId===addressRequest)$('pointStatus').textContent='Адрес авто�
 }function setPoint(latlng,doReverse=true){selected={lat:latlng.lat,lng:latlng.lng};$('street').value='';$('house').value='';$('corpus').value='';$('structure').value='';if(marker)marker.setLatLng(latlng);else marker=L.marker(latlng,{draggable:true}).addTo(map);marker.off('dragend');marker.on('dragend',e=>setPoint(e.target.getLatLng(),true));checkPoint();if(doReverse){$('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ' )+'Определяем адрес здания…';reverseAddress(selected.lat,selected.lng).then(checkPoint);}}
 async function init(){if(!window.L){$('pointStatus').textContent='Не удалось загрузить библиотеку карты. Обнови страницу.';return;}map=L.map('map',{attributionControl:true}).setView([59.8930,30.4494],16);map.attributionControl.setPrefix(false);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);map.on('click',e=>setPoint(e.latlng,true));try{const r=await fetch(API+'/zones'),d=await r.json();zones=Array.isArray(d.zones)?d.zones:[];if(!zones.length){$('pointStatus').textContent='Зона доставки ещё не опубликована. Сначала нарисуй и опубликуй её в редакторе.';return;}const fc={type:'FeatureCollection',features:zones.map(z=>({type:'Feature',properties:{name:z.name},geometry:z.geometry||z}))};const layer=L.geoJSON(fc,{style:{color:'#22c55e',weight:3,fillColor:'#22c55e',fillOpacity:.2}}).addTo(map);map.fitBounds(layer.getBounds(),{padding:[18,18],maxZoom:17});$('pointStatus').textContent='Зоны загружены. Найди свой дом или нажми на него на карте.';setTimeout(()=>map.invalidateSize(),150);}catch(e){$('pointStatus').textContent='Не удалось загрузить зоны с сервера: '+e.message;}}
 function normalizeSearch(q){
-return q.toLowerCase().replace(/ё/g,'е').replace(/([а-яa-z])(\d)/gi,'$1 $2').replace(/(\d)([а-яa-z])/gi,'$1 $2').replace(/[.,;]+/g,' ').replace(/\s+/g,' ').trim();
+return q.toLowerCase().replace(/ё/g,'е').replace(/([а-яa-z])(\\d)/gi,'$1 $2').replace(/(\\d)([а-яa-z])/gi,'$1 $2').replace(/[.,;]+/g,' ').replace(/\\s+/g,' ').trim();
 }
 function expandAddressQuery(raw){
 const q=normalizeSearch(raw);
 let expanded=q
-.replace(/\bк\s*(\d+)/gi,'корпус $1')
-.replace(/\bкорп\.?\s*(\d+)/gi,'корпус $1')
-.replace(/\bстр\.?\s*(\d+)/gi,'строение $1')
-.replace(/\bс\s*(\d+)/gi,'строение $1')
-.replace(/\bул\.?\s*/gi,'улица ')
-.replace(/\bд\.?\s*/gi,'дом ');
-const streetHouse=expanded.match(/^(.+?)\s+(?:дом\s*)?(\d+[а-яa-z]?)\b/i);
-const core=streetHouse?streetHouse[1]+' '+streetHouse[2]:expanded;
-const variants=[expanded,core,streetHouse?streetHouse[1]:expanded];
-return [...new Set(variants.map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean))];
+.replace(/\\bк\\s*(\\d+)/gi,'корпус $1')
+.replace(/\\bкорп\\.?\\s*(\\d+)/gi,'корпус $1')
+.replace(/\\bстр\\.?\\s*(\\d+)/gi,'строение $1')
+.replace(/\\bс\\s*(\\d+)/gi,'строение $1')
+.replace(/\\bул\\.?\\s*/gi,'улица ')
+.replace(/\\bд\\.?\\s*/gi,'дом ');
+const m=expanded.match(/^(.+?)\\s+(?:дом\\s*)?(\\d+[а-яa-z]?)\\b/i);
+return {expanded,street:m?m[1]:null,house:m?m[2]:null};
 }
 function showSearchResults(items){
 const box=$('searchSuggestions');box.innerHTML='';
@@ -117,24 +115,45 @@ box.appendChild(btn);
 }
 $('searchBtn').onclick=async()=>{
 const raw=$('addressSearch').value.trim();if(!raw)return;
-$('searchBtn').disabled=true;$('searchSuggestions').innerHTML='';$('pointStatus').textContent='Ищем адрес и похожие варианты…';
+$('searchBtn').disabled=true;$('searchSuggestions').innerHTML='';$('pointStatus').textContent='Ищем именно указанный дом…';
 try{
-const queries=expandAddressQuery(raw);let all=[];
-for(let i=0;i<queries.length;i++){
-const q=queries[i];
-const u='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&limit=8&countrycodes=ru&q='+encodeURIComponent(q+', Санкт-Петербург');
+const parsed=expandAddressQuery(raw);
+const queries=parsed.house?[parsed.expanded,parsed.street+' '+parsed.house]:[parsed.expanded];
+let all=[];
+for(const q of queries){
+const u='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&limit=10&countrycodes=ru&q='+encodeURIComponent(q+', Санкт-Петербург');
 try{const r=await fetch(u,{headers:{'Accept-Language':'ru'}});if(!r.ok)continue;const list=await r.json();all=all.concat(list);}catch(e){}
-if(all.length>=8)break;
 }
 const unique=new Map();
 all.forEach(d=>{const key=d.osm_type+':'+d.osm_id;if(!unique.has(key))unique.set(key,d);});
-const results=[...unique.values()];
-if(!results.length)throw new Error('Не нашли адрес по полному запросу. Попробуй указать только улицу и номер дома, например «Крыленко 1».');
+let results=[...unique.values()];
+if(parsed.house){
+const unwanted=new Set(['amenity','shop','tourism','leisure','office','craft']);
+results=results.filter(d=>{
+const a=d.address||{};
+const house=String(a.house_number||'').toLowerCase().replace(/\\s+/g,'');
+const wanted=String(parsed.house).toLowerCase();
+const hasHouse=house===wanted||house.startsWith(wanted+'к')||house.startsWith(wanted+'/');
+const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase();
+const streetOk=!parsed.street||road.includes(parsed.street.replace(/^улица\\s*/,''))||String(d.display_name||'').toLowerCase().includes(parsed.street.replace(/^улица\\s*/,'')); 
+return hasHouse&&streetOk&&!unwanted.has(d.class);
+});
+}
+if(!results.length){
+throw new Error(parsed.house
+?'Точный дом не найден в OpenStreetMap. Найдены улица или соседние объекты, но подтверждения дома с указанным номером нет. Поставь метку вручную на нужное здание на карте.'
+:'Адрес не найден. Попробуй указать улицу и номер дома.');
+}
+results.sort((a,b)=>{
+const rank=d=>d.class==='building'?0:(d.type==='house'?1:2);
+return rank(a)-rank(b);
+});
 showSearchResults(results.slice(0,8));
-$('pointStatus').textContent=results.length?'Нашли варианты. Выбери нужный адрес из списка.':'Ничего не найдено.';
+$('pointStatus').textContent='Нашли адресные объекты с совпадающим номером дома. Выбери нужный.';
 }catch(e){$('pointStatus').textContent=e.message;}
 finally{$('searchBtn').disabled=false;}
-};$('addressSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('searchBtn').click();});
+};
+$('addressSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('searchBtn').click();});
 $('submit').onclick=async()=>{if(!selected||!inside){checkPoint();return;}const btn=$('submit');const street=$('street').value.trim(),house=$('house').value.trim();if(!street||!house){$('result').textContent='Не удалось автоматически определить улицу и дом. Попробуй поставить маркер точнее на здание или воспользоваться поиском.';return;}btn.disabled=true;btn.textContent='Проверяем точку на сервере…';$('result').textContent='Сервер проверяет координаты относительно опубликованных зон.';const address={city:'Санкт-Петербург',street,house,corpus:$('corpus').value.trim(),structure:$('structure').value.trim()};const details={entrance:$('entrance').value.trim(),apartment:$('apartment').value.trim(),floor:$('floor').value.trim(),intercom:$('intercom').value.trim(),comment:$('comment').value.trim()};try{const r=await fetch(API+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer:$('customer').value.trim(),address,details,location:selected,items:[{name:'Тестовый товар',qty,price:250}]})});const d=await r.json();if(!r.ok)throw new Error((d.error||'Заказ не принят')+' [HTTP '+r.status+']');$('result').textContent='✓ ТЕСТОВЫЙ ЗАКАЗ ПРИНЯТ · '+d.order.id+'\nАдрес: '+d.order.addressText+'\nПроверка: '+d.order.verifiedAddress;await loadOrders();}catch(e){$('result').textContent='Заказ не оформлен: '+e.message;}finally{btn.disabled=!inside;btn.textContent=inside?'Проверить точку и оформить тестовый заказ':'Сначала выбери точку внутри зоны';}};
 async function loadOrders(){try{const r=await fetch(API+'/orders'),d=await r.json();if(!r.ok)throw new Error('Ошибка загрузки');$('orders').innerHTML=d.orders.length?d.orders.map(o=>'<div class="order"><b>'+esc(o.id)+'</b> · '+new Date(o.createdAt).toLocaleString('ru-RU')+'<br>'+esc(o.customer)+' · '+esc(o.addressText)+'<br>'+esc(o.details?.entrance||'—')+' парадная · квартира '+esc(o.details?.apartment||'—')+' · этаж '+esc(o.details?.floor||'—')+'<br>'+esc(o.details?.comment||'')+'<br><span class="muted">'+esc(o.verifiedAddress||'')+'</span><br><b>'+o.total+' ₽</b> · '+esc(o.status)+'</div>').join(''):'Пока заказов нет.';}catch(e){$('orders').textContent='Не удалось загрузить журнал: '+e.message;}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
