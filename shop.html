@@ -19,7 +19,7 @@
 <div class="field"><label for="customer">Имя (тестовое)</label><input id="customer" value="Тестовый покупатель" maxlength="80"></div>
 <div class="muted">Улица и номер дома автоматически определяются по выбранной точке и доступны только для просмотра. Парадную, квартиру, этаж, корпус, строение и домофон укажи вручную. Решение о доступности доставки принимает сервер по координате, а не по тексту адреса.</div>
 <button id="submit" disabled>Сначала выбери точку внутри зоны</button><div id="result" class="status">Ожидаем загрузку карты…</div>
-<div class="muted">Карта и адресные сведения: © OpenStreetMap contributors · ODbL. Поиск и определение адреса используют публичный Nominatim и могут временно ограничиваться.</div>
+<div class="muted">Карта и адресные сведения: © OpenStreetMap contributors · ODbL. Поиск и определение адреса используют OpenGeocoder (данные OpenStreetMap); сервис имеет ограничения частоты запросов и может быть временно недоступен.</div>
 </section>
 <section class="card"><div class="item"><h2>3. Журнал тестовых заказов</h2><button id="refresh" type="button" style="padding:9px 12px">Обновить</button></div><div id="orders" class="muted">Загрузка…</div></section>
 </main>
@@ -36,10 +36,11 @@ const requestId=++addressRequest;
 $('street').value='';$('house').value='';$('corpus').value='';$('structure').value='';
 $('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ')+'Определяем улицу и дом…';
 const nominatim=(async()=>{
-const u='https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
-const r=await fetch(u,{headers:{'Accept-Language':'ru'}});
-if(!r.ok)throw new Error('Сервис адресов временно недоступен');
-return await r.json();
+const u='https://opengeocoder.net/api/v1/reverse?zoom=18&lang=ru&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
+const r=await fetch(u,{headers:{'Accept':'application/json'}});
+if(!r.ok)throw new Error('Сервис адресов временно недоступен (HTTP '+r.status+')');
+const payload=await r.json();
+return payload.result||{};
 })();
 const building=(async()=>{
 const q='[out:json][timeout:8];(way(around:35,'+lat+','+lon+')[building];relation(around:35,'+lat+','+lon+')[building];);out tags geom;';
@@ -110,41 +111,38 @@ box.appendChild(btn);
 $('searchBtn').onclick=async()=>{
 const raw=$('addressSearch').value.trim();if(!raw)return;
 $('searchBtn').disabled=true;$('searchSuggestions').innerHTML='';
-$('pointStatus').textContent='Ищем адрес дома…';
+$('pointStatus').textContent='Ищем точный адрес дома…';
 try{
 const parsed=expandAddressQuery(raw);
 if(!parsed.street||!parsed.house)throw new Error('Введи улицу и номер дома, например: Крыленко 1 к1 стр 2.');
 const streetName=parsed.street.replace(/^(?:улица|ул)\s*/,'').trim();
-const baseQuery=streetName+' '+parsed.house;
 const fullAddress=streetName+' '+parsed.house+(parsed.corpus?' корпус '+parsed.corpus:'')+(parsed.structure?' строение '+parsed.structure:'');
-const url='https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&namedetails=1&limit=20&countrycodes=ru&layer=address&q='+encodeURIComponent(fullAddress+', Санкт-Петербург');
-let results=[];
-try{
-const r=await fetch(url,{headers:{'Accept-Language':'ru'}});
-if(r.ok)results=await r.json();
-}catch(e){}
-const wanted=parsed.house.toLowerCase();
-const wantedCorpus=parsed.corpus.toLowerCase();
-const wantedStructure=parsed.structure.toLowerCase();
-results=results.filter(d=>{
+const url='https://opengeocoder.net/api/v1/geocode?q='+encodeURIComponent(fullAddress+', Санкт-Петербург, Россия')+'&limit=10&countrycodes=ru&lang=ru';
+const r=await fetch(url,{headers:{'Accept':'application/json'}});
+if(!r.ok)throw new Error('Сервис поиска адресов временно недоступен (HTTP '+r.status+'). Попробуй позже или поставь метку вручную.');
+const payload=await r.json();
+const candidates=Array.isArray(payload.results)?payload.results:[];
+const norm=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/^(улица|ул\\.?|проспект|пр-т)\\s*/,'').replace(/[\\s.,№-]+/g,'').trim();
+const normNumber=s=>String(s||'').toLowerCase().replace(/ё/g,'е').replace(/корпус|корп\\.?|кор\\.?/g,'к').replace(/строение|стр\\.?/g,'с').replace(/\\s+/g,'').replace(/[.,№-]/g,'');
+const wanted=normNumber(parsed.house+(parsed.corpus?'к'+parsed.corpus:'')+(parsed.structure?'с'+parsed.structure:''));
+const wantedStreet=norm(streetName);
+const results=candidates.filter(d=>{
 const a=d.address||{};
-const hn=String(a.house_number||'').toLowerCase().replace(/[\\s.,]/g,'');
-const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\\s*/,'');
-const streetOk=road===streetName||road.includes(streetName);
-const houseOk=hn===wanted||hn.startsWith(wanted+'к')||hn.startsWith(wanted+'/');
-const corpusTag=String(a['addr:corpus']||a.corpus||'').toLowerCase();
-const structureTag=String(a['addr:structure']||a.structure||'').toLowerCase();
-const corpusInNumber=hn.includes('к'+wantedCorpus)||hn.includes('корп'+wantedCorpus);
-const structureInNumber=hn.includes('стр'+wantedStructure)||hn.includes('с'+wantedStructure);
-const corpusOk=!wantedCorpus||corpusTag===wantedCorpus||corpusInNumber;
-const structureOk=!wantedStructure||structureTag===wantedStructure||structureInNumber;
-const named=!!(d.name||d.namedetails?.name||d.namedetails?.['name:ru']);
-const unwanted=['amenity','shop','tourism','leisure','office','craft'];
-const building=d.class==='building'||d.type==='house'||d.type==='building';
-return streetOk&&houseOk&&corpusOk&&structureOk&&building&&!unwanted.includes(d.class)&&!named;
+const road=a.road||a.street||a.pedestrian||a.residential||'';
+const streetText=norm(road||d.display_name||'');
+const streetOk=!!wantedStreet&&streetText.includes(wantedStreet);
+let actual=normNumber(a.house_number||a.housenumber||a.house||'');
+const corpus=String(a.corpus||a['addr:corpus']||'').trim();
+const structure=String(a.structure||a['addr:structure']||'').trim();
+if(corpus&&!actual.includes('к'+normNumber(corpus)))actual+='к'+normNumber(corpus);
+if(structure&&!actual.includes('с'+normNumber(structure)))actual+='с'+normNumber(structure);
+const houseOk=actual===wanted;
+const houseFeature=d.addresstype==='house'||d.category==='building'||d.type==='house'||d.type==='building';
+const forbidden=['amenity','shop','tourism','leisure','office','craft'];
+return streetOk&&houseOk&&houseFeature&&!forbidden.includes(d.category);
 });
-if(!results.length)throw new Error('Дом с таким номером не найден в адресных данных OpenStreetMap. Это не значит, что дома нет: поставь метку вручную прямо на нужное здание на карте.');
-results.sort((a,b)=>(a.class==='building'?0:1)-(b.class==='building'?0:1));
+if(!results.length)throw new Error('Точный дом не найден в адресных данных. Мы специально не показываем кафе и другие организации вместо дома. Поставь метку вручную на нужное здание на карте — сервер всё равно проверит координаты зоны.');
+results.sort((a,b)=>(a.addresstype==='house'?0:1)-(b.addresstype==='house'?0:1));
 showSearchResults(results.slice(0,8),parsed);
 $('pointStatus').textContent='Найдены адресные объекты. Выбери нужное здание.';
 }catch(e){$('pointStatus').textContent=e.message;}
