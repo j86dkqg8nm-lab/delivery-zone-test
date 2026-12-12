@@ -36,7 +36,7 @@ const requestId=++addressRequest;
 $('street').value='';$('house').value='';$('corpus').value='';$('structure').value='';
 $('pointStatus').textContent=(inside?'Точка внутри зоны. ':'Точка за пределами зоны. ')+'Определяем улицу и дом…';
 const nominatim=(async()=>{
-const u='https://opengeocoder.net/api/v1/reverse?zoom=18&lang=ru&lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
+const u='API+'/reverse?zoom=18&lang=ru&lat='+'+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lon);
 const r=await fetch(u,{headers:{'Accept':'application/json'}});
 if(!r.ok)throw new Error('Сервис адресов временно недоступен (HTTP '+r.status+')');
 const payload=await r.json();
@@ -117,7 +117,7 @@ const parsed=expandAddressQuery(raw);
 if(!parsed.street||!parsed.house)throw new Error('Введи улицу и номер дома, например: Крыленко 1 к1 стр 2.');
 const streetName=parsed.street.replace(/^(?:улица|ул)\s*/,'').trim();
 const fullAddress=streetName+' '+parsed.house+(parsed.corpus?' корпус '+parsed.corpus:'')+(parsed.structure?' строение '+parsed.structure:'');
-const url='https://opengeocoder.net/api/v1/geocode?q='+encodeURIComponent(fullAddress+', Санкт-Петербург, Россия')+'&limit=10&countrycodes=ru&lang=ru';
+const url='API+'/geocode?q='+'+encodeURIComponent(fullAddress+', Санкт-Петербург, Россия')+'&limit=10&countrycodes=ru&lang=ru';
 const r=await fetch(url,{headers:{'Accept':'application/json'}});
 if(!r.ok)throw new Error('Сервис поиска адресов временно недоступен (HTTP '+r.status+'). Попробуй позже или поставь метку вручную.');
 const payload=await r.json();
