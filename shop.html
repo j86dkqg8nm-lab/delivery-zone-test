@@ -129,9 +129,9 @@ let results=[...new Map(all.map(d=>[d.osm_type+':'+d.osm_id,d])).values()];
 const wanted=parsed.house.toLowerCase();
 results=results.filter(d=>{
 const a=d.address||{};
-const hn=String(a.house_number||'').toLowerCase().replace(/[\\s.,]/g,'');
+const hn=String(a.house_number||'').toLowerCase().replace(/[\s.,]/g,'');
 const display=String(d.display_name||'').toLowerCase().replace(/ё/g,'е');
-const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\\s*/,'');
+const road=String(a.road||a.pedestrian||a.residential||'').toLowerCase().replace(/^улица\s*/,'');
 const streetOk=road.includes(streetName)||display.includes(streetName);
 const houseOk=hn===wanted||hn.startsWith(wanted+'к')||hn.startsWith(wanted+'/')||display.includes('дом '+wanted);
 const corpusOk=!parsed.corpus||hn.includes('к'+parsed.corpus)||hn.includes('корп'+parsed.corpus)||display.includes('корпус '+parsed.corpus)||display.includes('корп. '+parsed.corpus);
