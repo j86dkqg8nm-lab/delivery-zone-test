@@ -36,7 +36,7 @@ const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev", KEY="deli
 const status=document.getElementById("status"), list=document.getElementById("zones");
 const setStatus=t=>status.textContent=t;
 if(!window.L){setStatus("Не удалось загрузить карту. Проверь интернет и обнови страницу.");return;}
-const map=L.map("map",{doubleClickZoom:false,tap:false}).setView([59.8930,30.4494],16);
+const map=L.map("map",{doubleClickZoom:false,tap:false}).setView([59.8930,30.4494],16);map.attributionControl.setPrefix(false);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
 const group=L.featureGroup().addTo(map);let nextId=1;
 const style={color:"#168b63",weight:3,fillColor:"#20b981",fillOpacity:.2};
