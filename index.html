@@ -9,7 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#f4f6f8;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}
 header{padding:15px 16px 12px;background:#17232e;border-bottom:1px solid #293845}h1{font-size:19px;margin:0 0 5px}.sub,.hint{font-size:12px;color:#aab8c4;line-height:1.45}
 .search{display:flex;gap:8px;margin-top:12px}.search input{min-width:0;flex:1;border:1px solid #405363;border-radius:10px;padding:12px;background:#0f1a23;color:#fff;font-size:15px}.search button{padding:0 15px}
-#map{height:56vh;min-height:340px;background:#dce4e8}.panel{padding:13px 15px 24px;display:grid;gap:10px}
+#map{height:56vh;min-height:340px;background:#dce4e8}#map.freehand{touch-action:none;cursor:crosshair}.panel{padding:13px 15px 24px;display:grid;gap:10px}
 .status{padding:11px 12px;border-radius:10px;background:#1b2a36;color:#d9e4ec;font-size:13px;line-height:1.4}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}button{border:0;border-radius:10px;padding:13px 9px;font-size:14px;font-weight:650;background:#e8eef2;color:#14212b}button.secondary{background:#293b49;color:#f2f6f8}button.danger{background:#553139;color:#fff}button:disabled{opacity:.5}
 .zones{display:grid;gap:7px}.zone{display:flex;align-items:center;gap:8px;padding:10px 11px;background:#1b2a36;border-radius:10px}.zone span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}.zone button{padding:7px 10px;background:#553139;color:white}
@@ -23,11 +23,11 @@ header{padding:15px 16px 12px;background:#17232e;border-bottom:1px solid #293845
 <section class="panel">
 <div id="status" class="status">Загружаем карту и список зон…</div>
 <div class="actions">
-<button id="draw">＋ Нарисовать зону</button><button id="save" class="secondary">Сохранить на устройстве</button>
+<button id="draw">✎ Обвести пальцем</button><button id="save" class="secondary">Сохранить на устройстве</button>
 <button id="publish" class="secondary">Опубликовать все зоны</button><button id="clear" class="danger">Удалить все зоны</button>
 </div>
 <div><div style="font-weight:700;margin:3px 0 8px">Список зон</div><div id="zones" class="zones"><div class="hint">Пока зон нет.</div></div></div>
-<div class="hint">Нажми «Нарисовать зону», затем ставь точки по границе территории на карте. Чтобы закончить контур, нажми на первую точку или дважды коснись последней. Каждая зона сохраняется отдельно и получает название. Можно создать несколько зон. После публикации все они становятся разрешёнными для тестовых заказов. Удаление зоны из списка изменяет только редактор; нажми «Опубликовать все зоны», чтобы обновить сервер.</div>
+<div class="hint">Нажми «Обвести пальцем» и проведи пальцем по карте вдоль границы территории одним непрерывным движением — как маркером на скриншоте. Отпусти палец, и контур замкнётся автоматически. Никаких точек расставлять не нужно. Каждая зона сохраняется отдельно. Можно нарисовать несколько зон.</div>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script>
@@ -36,7 +36,7 @@ const API="https://delivery-zone-sandbox-2026.j86dkqg8nm.workers.dev", KEY="deli
 const status=document.getElementById("status"), list=document.getElementById("zones");
 const setStatus=t=>status.textContent=t;
 if(!window.L){setStatus("Не удалось загрузить карту. Проверь интернет и обнови страницу.");return;}
-const map=L.map("map").setView([59.8930,30.4494],16);
+const map=L.map("map",{doubleClickZoom:false,tap:false}).setView([59.8930,30.4494],16);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
 const group=L.featureGroup().addTo(map);let nextId=1;
 const style={color:"#168b63",weight:3,fillColor:"#20b981",fillOpacity:.2};
@@ -51,11 +51,17 @@ function addGeometry(geometry,name){const layer=L.geoJSON(geometry,{style}).getL
 function restore(zones){group.clearLayers();(zones||[]).forEach(z=>addGeometry(z.geometry,z.name));renderList();}
 function askName(){const defaultName="Зона "+(group.getLayers().length+1);const value=prompt("Название зоны доставки:",defaultName);return value&&value.trim()?value.trim():defaultName;}
 try{const old=localStorage.getItem("delivery-zone-test-geojson");if(old)localStorage.removeItem("delivery-zone-test-geojson");const local=localStorage.getItem(KEY);if(local){restore(JSON.parse(local));setStatus("Загружены сохранённые зоны с этого устройства.");}else{restore([]);setStatus("Готово. Нарисуй первую разрешённую зону.");}}catch(e){restore([]);setStatus("Редактор готов. Старое локальное сохранение не удалось прочитать.");}
-const drawBtn=document.getElementById("draw");let drawer=null;
-drawBtn.onclick=()=>{if(drawer){drawer.disable();drawer=null;drawBtn.textContent="＋ Нарисовать зону";return;}drawer=new L.Draw.Polygon(map,{allowIntersection:false,showArea:true,shapeOptions:style,repeatMode:false});drawer.enable();drawBtn.textContent="Отмена рисования";setStatus("Отмечай вершины контура на карте. Заверши двойным нажатием или касанием первой точки.");};
-map.on(L.Draw.Event.CREATED,e=>{drawer=null;drawBtn.textContent="＋ Нарисовать зону";const name=askName();e.layer.zoneName=name;e.layer.setStyle(style);group.addLayer(e.layer);renderList();localSave(false);setStatus("Добавлена зона «"+name+"». Можешь нарисовать следующую.");});
-map.on(L.Draw.Event.EDITED,()=>{localSave(false);renderList();setStatus("Границы зон изменены.");});
-map.addControl(new L.Control.Draw({position:"topright",draw:false,edit:{featureGroup:group,edit:true,remove:false}}));
+const drawBtn=document.getElementById("draw"), mapEl=map.getContainer();
+let freehand=false, drawing=false, stroke=[], preview=null, pointerId=null;
+function stopDrawingMode(){freehand=false;drawing=false;stroke=[];pointerId=null;map.dragging.enable();mapEl.classList.remove("freehand");drawBtn.textContent="✎ Обвести пальцем";if(preview){map.removeLayer(preview);preview=null;}}
+drawBtn.onclick=()=>{if(freehand){stopDrawingMode();setStatus("Режим рисования выключен. Карту снова можно двигать.");return;}freehand=true;map.dragging.disable();mapEl.classList.add("freehand");drawBtn.textContent="Завершить рисование";setStatus("Проведи пальцем по карте вдоль границы зоны одним движением. Отпусти палец, чтобы завершить контур.");};
+function pointerLatLng(e){const r=mapEl.getBoundingClientRect();return map.containerPointToLatLng(L.point(e.clientX-r.left,e.clientY-r.top));}
+mapEl.addEventListener("pointerdown",e=>{if(!freehand||e.target.closest(".leaflet-control"))return;e.preventDefault();e.stopPropagation();drawing=true;pointerId=e.pointerId;stroke=[pointerLatLng(e)];try{mapEl.setPointerCapture(pointerId);}catch(_){}if(preview)map.removeLayer(preview);preview=L.polyline(stroke,{color:"#168b63",weight:4,opacity:.95}).addTo(map);},{capture:true,passive:false});
+mapEl.addEventListener("pointermove",e=>{if(!drawing||e.pointerId!==pointerId)return;e.preventDefault();e.stopPropagation();const p=pointerLatLng(e),last=stroke[stroke.length-1];if(map.distance(last,p)>2){stroke.push(p);if(preview)preview.setLatLngs(stroke);}},{capture:true,passive:false});
+function finishFreehand(e){if(!drawing||(e&&e.pointerId!==pointerId))return;drawing=false;pointerId=null;if(preview){map.removeLayer(preview);preview=null;}if(stroke.length>=8){const points=stroke.slice();const first=points[0],last=points[points.length-1];if(map.distance(first,last)>2)points.push(first);const polygon=L.polygon(points,style);const name=askName();polygon.zoneName=name;group.addLayer(polygon);renderList();localSave(false);setStatus("Зона «"+name+"» нарисована от руки и сохранена. Можно обвести следующую.");}else setStatus("Линия слишком короткая. Нажми кнопку и обведи границу ещё раз.");stroke=[];}
+mapEl.addEventListener("pointerup",e=>{if(!drawing)return;e.preventDefault();e.stopPropagation();finishFreehand(e);},{capture:true,passive:false});
+mapEl.addEventListener("pointercancel",finishFreehand,{capture:true});
+
 document.getElementById("save").onclick=()=>localSave(true);
 document.getElementById("clear").onclick=()=>{if(!confirm("Удалить все зоны из редактора? Чтобы удалить их и с сервера, после этого нажми «Опубликовать все зоны»."))return;group.clearLayers();renderList();localSave(false);setStatus("Все зоны удалены из редактора. Опубликуй пустой список, чтобы отключить их для заказов.");};
 document.getElementById("publish").onclick=async()=>{const zones=getZones();const btn=document.getElementById("publish");btn.disabled=true;btn.textContent="Публикуем…";try{const res=await fetch(API+"/zones",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({zones})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Ошибка публикации");setStatus(zones.length?"Опубликовано зон: "+data.count+". Заказы разрешены внутри любой из них.":"Все зоны удалены с сервера. Сейчас нет разрешённых территорий для заказов.");}catch(e){setStatus("Не удалось опубликовать зоны: "+e.message);}finally{btn.disabled=false;btn.textContent="Опубликовать все зоны";}};
