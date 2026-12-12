@@ -158,7 +158,7 @@ results.sort((a,b)=>(a.addresstype==='house'?0:1)-(b.addresstype==='house'?0:1))
 results.forEach(d=>{if(baseOnly)d._addressPrecision='house_only';});
 showSearchResults(results.slice(0,8),parsed);
 $('pointStatus').textContent=baseOnly?'Найден основной номер дома, но корпус и строение в адресных данных не подтверждены. Проверь расположение на карте и при необходимости передвинь метку на нужное здание.':'Найдены точные адресные объекты. Выбери нужное здание.';
-$('pointStatus').textContent='Найдены адресные объекты. Выбери нужное здание.';
+
 }catch(e){$('pointStatus').textContent=e.message;}
 finally{$('searchBtn').disabled=false;}
 };
